@@ -170,6 +170,7 @@ func TestAFolderFromTheOtherMachineCannotWriteOutsideItself(t *testing.T) {
 type memFS struct {
 	dirs    map[string][]RemoteEntry
 	fetched []string
+	sent    []string
 }
 
 func (m *memFS) Home(context.Context) (string, error) { return "/home/cf", nil }
@@ -187,6 +188,15 @@ func (m *memFS) Fetch(_ context.Context, remote string, dir bool, dest string) (
 	return filepath.Join(dest, filepath.Base(remote)), nil
 }
 
+func (m *memFS) Put(_ context.Context, local string, dir bool, dest string) (string, error) {
+	kind := "file"
+	if dir {
+		kind = "dir"
+	}
+	m.sent = append(m.sent, kind+":"+local+"→"+dest)
+	return filepath.Base(local), nil
+}
+
 func newTestRemote(fs RemoteFS) *Remote {
 	r := &Remote{fs: fs, name: "box", downloads: "/tmp/dl", hidden: true, lastClickRow: -1, cols: 40, rows: 20}
 	r.async = func(work func() func(*Remote)) { work()(r) }
@@ -196,7 +206,7 @@ func newTestRemote(fs RemoteFS) *Remote {
 
 func (r *Remote) shownNames() []string {
 	var names []string
-	for _, e := range r.shown {
+	for _, e := range r.far.shown {
 		names = append(names, e.Name)
 	}
 	return names
@@ -218,8 +228,8 @@ func TestTheRemoteBrowserWalksFoldersAndDownloadsWhatIsPicked(t *testing.T) {
 		"/home":          {{Name: "cf", Dir: true}},
 	}}
 	r := newTestRemote(fs)
-	if r.path != "/home/cf" {
-		t.Fatalf("opened in %q", r.path)
+	if r.far.path != "/home/cf" {
+		t.Fatalf("opened in %q", r.far.path)
 	}
 	if got := strings.Join(r.shownNames(), " "); got != ".. .ssh Alpha root-only .bashrc zeta.txt" {
 		t.Errorf("listed %q", got)
@@ -228,8 +238,8 @@ func TestTheRemoteBrowserWalksFoldersAndDownloadsWhatIsPicked(t *testing.T) {
 	r.Key(Key{Name: "down"})
 	r.Key(Key{Name: "down"})
 	r.Key(Key{Name: "enter"})
-	if r.path != "/home/cf/Alpha" {
-		t.Fatalf("enter on Alpha went to %q", r.path)
+	if r.far.path != "/home/cf/Alpha" {
+		t.Fatalf("enter on Alpha went to %q", r.far.path)
 	}
 	r.Key(Key{Name: "down"})
 	r.Key(Key{Name: "enter"})
@@ -241,14 +251,14 @@ func TestTheRemoteBrowserWalksFoldersAndDownloadsWhatIsPicked(t *testing.T) {
 	}
 
 	r.Key(Key{Name: "backspace"})
-	if r.path != "/home/cf" || r.shown[r.cursor].Name != "Alpha" {
-		t.Errorf("back in %q on %q", r.path, r.shown[r.cursor].Name)
+	if r.far.path != "/home/cf" || r.far.shown[r.far.cursor].Name != "Alpha" {
+		t.Errorf("back in %q on %q", r.far.path, r.far.shown[r.far.cursor].Name)
 	}
 
 	r.Key(Key{Name: "down"}) // root-only
 	r.Key(Key{Name: "enter"})
-	if r.path != "/home/cf" || !r.alert || !strings.Contains(r.status, "Permission denied") {
-		t.Errorf("a folder that cannot be read: in %q, %q", r.path, r.status)
+	if r.far.path != "/home/cf" || !r.alert || !strings.Contains(r.status, "Permission denied") {
+		t.Errorf("a folder that cannot be read: in %q, %q", r.far.path, r.status)
 	}
 
 	r.Key(Key{Name: "."})
@@ -272,8 +282,8 @@ func TestTheDownloadButtonAndADoubleClickDownload(t *testing.T) {
 	// Rows from 2: "..", logs, db.sql.
 	r.Mouse(Mouse{X: 3, Y: 4, Press: true})
 	r.Draw(g)
-	if r.shown[r.cursor].Name != "db.sql" {
-		t.Fatalf("a click picked %q", r.shown[r.cursor].Name)
+	if r.far.shown[r.far.cursor].Name != "db.sql" {
+		t.Fatalf("a click picked %q", r.far.shown[r.far.cursor].Name)
 	}
 	bottom := g.Line(11).Text()
 	if !strings.Contains(bottom, "download") {
@@ -288,8 +298,8 @@ func TestTheDownloadButtonAndADoubleClickDownload(t *testing.T) {
 
 	r.Mouse(Mouse{X: 3, Y: 3, Press: true})
 	r.Mouse(Mouse{X: 3, Y: 3, Press: true})
-	if r.path != "/home/cf/logs" {
-		t.Errorf("a double click on logs went to %q", r.path)
+	if r.far.path != "/home/cf/logs" {
+		t.Errorf("a double click on logs went to %q", r.far.path)
 	}
 }
 
@@ -302,5 +312,161 @@ func TestTheDownloadsFolderIsTheDesktopsOwn(t *testing.T) {
 	}
 	if got := userDirsDownload("XDG_MUSIC_DIR=\"$HOME/Music\"\n", "/home/cf"); got != "" {
 		t.Errorf("got %q with no downloads folder named", got)
+	}
+}
+
+// TestAFileOrAFolderIsSentToTheOtherMachineWithoutReplacingAnything: a
+// file sent twice is there twice, the second as "name (2).ext"; a folder
+// arrives with its hidden files and subfolders, and a second one beside
+// it as "name (2)". If it regresses, sending replaces what was on the
+// other machine, or a folder arrives empty.
+func TestAFileOrAFolderIsSentToTheOtherMachineWithoutReplacingAnything(t *testing.T) {
+	s := fakeSSH(t)
+	here, far := t.TempDir(), t.TempDir()
+	file := filepath.Join(here, "notes.txt")
+	if err := os.WriteFile(file, []byte("hello"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	project := filepath.Join(here, "my project")
+	if err := os.MkdirAll(filepath.Join(project, "sub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{".env": "SECRET=1", "sub/main.go": "package main"}
+	for name, text := range files {
+		if err := os.WriteFile(filepath.Join(project, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	ctx := context.Background()
+	for _, want := range []string{"notes.txt", "notes (2).txt"} {
+		got, err := s.Put(ctx, file, false, far)
+		if err != nil || got != want {
+			t.Fatalf("sent as %q, %v; want %q", got, err, want)
+		}
+		if data, _ := os.ReadFile(filepath.Join(far, want)); string(data) != "hello" {
+			t.Errorf("%s came as %q", want, data)
+		}
+	}
+	for _, want := range []string{"my project", "my project (2)"} {
+		got, err := s.Put(ctx, project, true, far)
+		if err != nil || got != want {
+			t.Fatalf("sent as %q, %v; want %q", got, err, want)
+		}
+		for name, text := range files {
+			if data, err := os.ReadFile(filepath.Join(far, want, name)); err != nil || string(data) != text {
+				t.Errorf("%s/%s: %q, %v", want, name, data, err)
+			}
+		}
+	}
+	if _, err := s.Put(ctx, file, false, filepath.Join(far, "missing")); err == nil {
+		t.Error("sent into a folder that is not there")
+	}
+	if leftovers, _ := filepath.Glob(filepath.Join(far, "*.part")); len(leftovers) > 0 {
+		t.Errorf("left behind: %v", leftovers)
+	}
+}
+
+// TestAFileDroppedOnThePanelIsSentWhereverTheTerminalQuotesIt: a drop is
+// the path pasted, and terminals write it differently — as it is, in
+// single quotes, with backslashes, as a file:// address, several at once.
+// If it regresses, a drop from one terminal or another sends nothing.
+func TestAFileDroppedOnThePanelIsSentWhereverTheTerminalQuotesIt(t *testing.T) {
+	dir := t.TempDir()
+	a, b := filepath.Join(dir, "a b.txt"), filepath.Join(dir, "it's.txt")
+	for _, p := range []string{a, b} {
+		if err := os.WriteFile(p, nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct {
+		text string
+		want []string
+	}{
+		{a, []string{a}},
+		{"'" + a + "' ", []string{a}},
+		{strings.ReplaceAll(a, " ", `\ `), []string{a}},
+		{"file://" + strings.ReplaceAll(a, " ", "%20") + "\r\n", []string{a}},
+		{"'" + a + "' '" + strings.ReplaceAll(b, "'", `'\''`) + "'", []string{a, b}},
+		{"just some text", nil},
+		{filepath.Join(dir, "gone.txt"), nil},
+	} {
+		if got := droppedPaths(c.text); strings.Join(got, "|") != strings.Join(c.want, "|") {
+			t.Errorf("%q: got %q, want %q", c.text, got, c.want)
+		}
+	}
+
+	events, rest := Parse([]byte("\x1b[200~'" + a + "' q\x1b[201~j"))
+	if len(rest) != 0 || len(events) != 2 {
+		t.Fatalf("events %#v, rest %q", events, rest)
+	}
+	if p, ok := events[0].(Paste); !ok || !strings.Contains(p.Text, "a b.txt") {
+		t.Errorf("the paste came as %#v", events[0])
+	}
+	if _, rest := Parse([]byte("\x1b[200~/half")); string(rest) != "\x1b[200~/half" {
+		t.Errorf("a paste not over yet was not waited for: %q", rest)
+	}
+
+	fs := &memFS{dirs: map[string][]RemoteEntry{"/home/cf": {}}}
+	r := newTestRemote(fs)
+	r.Paste("'" + a + "'")
+	if len(fs.sent) != 1 || fs.sent[0] != "file:"+a+"→/home/cf" {
+		t.Errorf("a drop sent %q", fs.sent)
+	}
+	if r.Quit() {
+		t.Error("a q in a drop closed the panel")
+	}
+}
+
+// TestSendPicksAFileOrAFolderOfThisMachine: ⇡ send lists this machine's
+// folders, hidden ones too; enter goes into a folder and sends a file,
+// "s" sends the folder under the cursor whole, and esc goes back to the
+// other machine's without sending. If it regresses, there is no way to
+// send without a terminal.
+func TestSendPicksAFileOrAFolderOfThisMachine(t *testing.T) {
+	here := t.TempDir()
+	for _, d := range []string{"docs", ".hidden"} {
+		if err := os.MkdirAll(filepath.Join(here, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(here, "docs", "plan.md"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	fs := &memFS{dirs: map[string][]RemoteEntry{"/srv": {}}}
+	r := newTestRemote(fs)
+	r.far.set("/srv", nil, true)
+	r.nearHome = here
+
+	r.Key(Key{Name: "u"})
+	if r.near == nil || r.near.path != here {
+		t.Fatalf("send did not list this machine's %s", here)
+	}
+	var names []string
+	for _, e := range r.near.shown {
+		names = append(names, e.Name)
+	}
+	if got := strings.Join(names, " "); got != ".. .hidden docs" {
+		t.Errorf("listed %q", got)
+	}
+	r.Key(Key{Name: "esc"})
+	if r.near != nil || len(fs.sent) != 0 {
+		t.Fatalf("esc: picking %v, sent %q", r.near != nil, fs.sent)
+	}
+
+	r.Key(Key{Name: "u"})
+	r.Key(Key{Name: "G"}) // docs
+	r.Key(Key{Name: "s"})
+	r.Key(Key{Name: "u"}) // again, from where it was left
+	r.Key(Key{Name: "G"})
+	r.Key(Key{Name: "enter"})
+	r.Key(Key{Name: "G"}) // plan.md
+	r.Key(Key{Name: "enter"})
+	want := []string{"dir:" + filepath.Join(here, "docs") + "→/srv", "file:" + filepath.Join(here, "docs", "plan.md") + "→/srv"}
+	if strings.Join(fs.sent, "|") != strings.Join(want, "|") {
+		t.Errorf("sent %q, want %q", fs.sent, want)
+	}
+	if r.near != nil {
+		t.Error("still picking after sending")
 	}
 }

@@ -175,10 +175,34 @@ func (t *tui) ensureFiles() {
 		t.mu.Unlock()
 		return
 	}
+	// The tab's panes as the session has them. The layout drawn (t.rects)
+	// can still be the last tab's for a moment after a switch, and read
+	// as this one's it had a panel — the last tab's — that was then gone,
+	// which counted as closed by hand and kept the new tab without one: a
+	// connection opened from the ssh list, under the race detector's
+	// slower clock. Until the layout is this tab's, nothing is decided.
 	inTab := map[uint64]bool{}
+	for _, w := range t.snap.Workspaces {
+		for _, tb := range w.Tabs {
+			if tb.ID == tab {
+				for _, id := range tb.Panes {
+					inTab[id] = true
+				}
+			}
+		}
+	}
+	if !inTab[focus] {
+		t.mu.Unlock()
+		return
+	}
+	for _, r := range t.rects {
+		if !inTab[r.Pane] {
+			t.mu.Unlock()
+			return
+		}
+	}
 	left, right := 0, 0
 	for i, r := range t.rects {
-		inTab[r.Pane] = true
 		if i == 0 || r.X < left {
 			left = r.X
 		}

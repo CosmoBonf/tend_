@@ -1,6 +1,7 @@
 package explorer
 
 import (
+	"bytes"
 	"strconv"
 	"strings"
 	"time"
@@ -13,6 +14,16 @@ type Key struct {
 	Name string
 	Rune rune
 }
+
+// Paste is text the terminal pasted in bracketed paste: a file dropped on
+// a terminal arrives as one, its path. Only a program that asked for
+// bracketed paste (the remote browser) is sent the markers that make one.
+type Paste struct{ Text string }
+
+var (
+	pasteStart = []byte("\x1b[200~")
+	pasteEnd   = []byte("\x1b[201~")
+)
 
 // Mouse is one mouse report, in cells from the top left, counted from zero.
 type Mouse struct {
@@ -34,6 +45,15 @@ func Parse(data []byte) (events []any, rest []byte) {
 	for len(data) > 0 {
 		b := data[0]
 		switch {
+		case b == 0x1b && bytes.HasPrefix(data, pasteStart):
+			// A paste, whole: what is in it is text, never keys. Waited
+			// for when its end has not come yet.
+			end := bytes.Index(data, pasteEnd)
+			if end < 0 {
+				return events, data
+			}
+			events = append(events, Paste{Text: string(data[len(pasteStart):end])})
+			data = data[end+len(pasteEnd):]
 		case b == 0x1b:
 			if len(data) == 1 {
 				// A lone escape is the escape key; a terminal sends a

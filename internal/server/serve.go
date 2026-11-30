@@ -1137,6 +1137,7 @@ func (s *Server) snapshot() proto.SessionSnapshot {
 		snap.Panes[i].MouseDrag = st.MouseDrag
 		snap.Panes[i].MouseMotion = st.MouseMotion
 		snap.Panes[i].MouseSGR = st.MouseSGR
+		snap.Panes[i].BracketedPaste = st.BracketedPaste
 		snap.Panes[i].WheelKeys = st.WheelKeys
 		snap.Panes[i].AppCursor = st.AppCursor
 		snap.Panes[i].Graphics = st.Graphics

@@ -180,6 +180,123 @@ func (s *SSH) Fetch(ctx context.Context, remote string, dir bool, dest string) (
 	return target, os.Rename(part, target)
 }
 
+// putFileScript writes what comes in on stdin to a file of the folder $1
+// named $2 — or "name (2).ext" and on when that is taken, as freeName does
+// here — under .part until it is all there, and says the name it took.
+const putFileScript = `cd -- "$1" || exit 1
+case $2 in
+?*.*) stem=${2%.*} ext=.${2##*.} ;;
+*) stem=$2 ext= ;;
+esac
+n=$2 i=2
+while [ -e "$n" ] || [ -e "$n.part" ]; do n="$stem ($i)$ext"; i=$((i+1)); done
+if cat > "$n.part" && mv -- "$n.part" "$n"; then printf '%s' "$n"; else rm -f -- "$n.part"; exit 1; fi`
+
+// putDirScript unpacks the tar that comes in on stdin into a new folder of
+// $1 named $2, or "name (2)" and on. The tar is tend's own (packDir), so
+// unpacking it there needs no care about what is in it.
+const putDirScript = `cd -- "$1" || exit 1
+n=$2 i=2
+while [ -e "$n" ] || [ -e "$n.part" ]; do n="$2 ($i)"; i=$((i+1)); done
+mkdir -- "$n.part" || exit 1
+if tar -xf - -C "$n.part" && mv -- "$n.part" "$n"; then printf '%s' "$n"; else rm -rf -- "$n.part"; exit 1; fi`
+
+// Put copies a file or a folder of this machine into the folder dest of
+// the other, never over something there, and returns the name it took.
+func (s *SSH) Put(ctx context.Context, local string, dir bool, dest string) (string, error) {
+	name := filepath.Base(local)
+	var cmd *exec.Cmd
+	var packErr chan error
+	var pr *io.PipeReader
+	if dir {
+		cmd = s.command(ctx, putDirScript, dest, name)
+		var pw *io.PipeWriter
+		pr, pw = io.Pipe()
+		cmd.Stdin = pr
+		packErr = make(chan error, 1)
+		go func() {
+			err := packDir(pw, local)
+			pw.CloseWithError(err)
+			packErr <- err
+		}()
+	} else {
+		f, err := os.Open(local)
+		if err != nil {
+			return "", err
+		}
+		defer f.Close()
+		cmd = s.command(ctx, putFileScript, dest, name)
+		cmd.Stdin = f
+	}
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if packErr != nil {
+		// ssh gone before it read it all — refused, or the far side
+		// failed: the packing is stopped rather than left blocked on a
+		// write nobody reads.
+		pr.CloseWithError(io.ErrClosedPipe)
+		// A tar there may stop reading at the archive's end marker, before
+		// the padding after it: a closed pipe after a success is that.
+		if perr := <-packErr; perr != nil && err == nil && !errors.Is(perr, io.ErrClosedPipe) {
+			err = perr
+		}
+	}
+	if err != nil {
+		return "", sshError(err, stderr.String())
+	}
+	return string(out), nil
+}
+
+// packDir writes a folder's folders and files as a tar, named from inside
+// it: links and devices are left out, as untar leaves them out here.
+func packDir(w io.Writer, root string) error {
+	tw := tar.NewWriter(w)
+	err := filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(root, p)
+		if err != nil || rel == "." {
+			return err
+		}
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		if !info.IsDir() && !info.Mode().IsRegular() {
+			return nil
+		}
+		h, err := tar.FileInfoHeader(info, "")
+		if err != nil {
+			return err
+		}
+		h.Name = filepath.ToSlash(rel)
+		if info.IsDir() {
+			h.Name += "/"
+		}
+		// Whose it is here means nothing there.
+		h.Uid, h.Gid, h.Uname, h.Gname = 0, 0, "", ""
+		if err := tw.WriteHeader(h); err != nil {
+			return err
+		}
+		if info.IsDir() {
+			return nil
+		}
+		f, err := os.Open(p)
+		if err != nil {
+			return err
+		}
+		_, err = io.Copy(tw, f)
+		f.Close()
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	return tw.Close()
+}
+
 func saveStream(r io.Reader, name string) error {
 	f, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if err != nil {

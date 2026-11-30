@@ -312,6 +312,9 @@ const (
 	// FeatureMouseDetail: the snapshot says how much mouse a pane asked for
 	// and in which encoding.
 	FeatureMouseDetail = "mouse-detail"
+	// FeatureBracketedPaste: the snapshot says which panes asked for
+	// bracketed paste.
+	FeatureBracketedPaste = "bracketed-paste"
 	// FeatureWheelKeys: the snapshot says when the wheel over a pane is to
 	// be sent as arrow keys (alternate scroll).
 	FeatureWheelKeys = "wheel-keys"
@@ -374,7 +377,7 @@ var KnownFeatures = []string{
 	FeatureLifecycle, FeatureWindowTitle, FeatureTabBarStatus, FeatureDone, FeatureWindowFocus,
 	FeatureFocusRequest, FeatureAgentView, FeatureServerShell, FeaturePopup, FeatureUpdate,
 	FeatureDockUnless, FeatureContext, FeatureContextArrived, FeatureFollowCwd, FeatureGitHubFolders,
-	FeatureGroups, FeatureWheelKeys,
+	FeatureGroups, FeatureWheelKeys, FeatureBracketedPaste,
 }
 
 // --- session ---------------------------------------------------------------
@@ -402,6 +405,10 @@ type PaneInfo struct {
 	MouseDrag   bool `json:"mouse_drag,omitempty"`
 	MouseMotion bool `json:"mouse_motion,omitempty"`
 	MouseSGR    bool `json:"mouse_sgr,omitempty"`
+	// BracketedPaste: the program asked for pastes to be marked as such
+	// (mode 2004), so the client sends one between the markers — and a file
+	// dropped on the remote browser arrives as a path, not as keys.
+	BracketedPaste bool `json:"bracketed_paste,omitempty"`
 	// WheelKeys: the wheel over the pane is sent as arrow keys — a
 	// full-screen program on the alternate screen that does not take the
 	// mouse (mode 1007, herdr's alternate scroll) — in application form

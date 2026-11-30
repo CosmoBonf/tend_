@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"flag"
 	"fmt"
@@ -252,6 +253,11 @@ type tui struct {
 	filesHad      map[uint64]bool
 	filesEnsuring map[uint64]bool
 	filesByHand   map[uint64]bool
+	// pasting is a paste's text going through handleTyped, which marks it
+	// as a paste for the pane (tui_paste.go); pasteHeld is a paste whose
+	// end has not come in yet.
+	pasting   bool
+	pasteHeld []byte
 	// logToggling is set while the log button's click is being carried out.
 	logToggling bool
 	// logPanes is the log pane the button opened in each tab.
@@ -1363,6 +1369,15 @@ func (t *tui) handleInput(data []byte) error {
 	if data = t.takeHostReports(data); len(data) == 0 {
 		return nil
 	}
+	if t.pasteHeld != nil || bytes.Contains(data, pasteStart) {
+		return t.handlePastes(data)
+	}
+	return t.handleTyped(data)
+}
+
+// handleTyped is handleInput for what is not a paste, or for a paste's
+// text while t.pasting.
+func (t *tui) handleTyped(data []byte) error {
 	// The welcome is over everything and takes every key, as herdr's does.
 	if t.onboardingUp() {
 		return t.onboardingInput(data)
@@ -1542,6 +1557,9 @@ func (t *tui) handleInput(data []byte) error {
 	}
 
 	if len(forward) > 0 && focus != 0 && !t.scrolling() {
+		if t.pasting {
+			forward = t.markPaste(focus, forward)
+		}
 		if err := t.client.SendInput(focus, forward); err != nil {
 			return err
 		}
@@ -1991,7 +2009,11 @@ func enterFullScreen(mouse bool) (func(), error) {
 	if err != nil {
 		return nil, fmt.Errorf("attach: raw mode: %w", err)
 	}
-	io.WriteString(os.Stdout, "\x1b[?1049h\x1b[?25l\x1b[2J\x1b[H")
+	// Bracketed paste, so a paste comes marked as one: it is passed on as a
+	// paste to a program that asked for them (tui_paste.go), and a file
+	// dropped on the window — its path, pasted — reaches the remote browser
+	// as a path rather than as keys.
+	io.WriteString(os.Stdout, "\x1b[?1049h\x1b[?25l\x1b[2J\x1b[H\x1b[?2004h")
 	if mouse {
 		io.WriteString(os.Stdout, ui.EnableMouse)
 	}
@@ -2002,7 +2024,7 @@ func enterFullScreen(mouse bool) (func(), error) {
 			// Mouse reporting is always turned off, even if it was never
 			// turned on: a terminal left reporting makes every later click in
 			// that window emit gibberish.
-			io.WriteString(os.Stdout, ui.DisableMotion+ui.DisableMouse+"\x1b[0m\x1b[?25h\x1b[?1049l")
+			io.WriteString(os.Stdout, ui.DisableMotion+ui.DisableMouse+"\x1b[?2004l\x1b[0m\x1b[?25h\x1b[?1049l")
 			_ = term.Restore(fd, state)
 		})
 	}, nil

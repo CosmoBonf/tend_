@@ -520,6 +520,24 @@ func TestAnSSHConnectionsSpaceShowsTheOtherMachinesFolders(t *testing.T) {
 		return strings.Contains(s, "FAKE SSH -- box") && strings.Contains(s, "⇄ box") &&
 			strings.Contains(s, ".far-secrets/") && strings.Contains(s, "far-project/")
 	})
+
+	// A file dropped on the panel: the terminal pastes its path, quoted,
+	// and the client passes the paste on to the panel, marked as one —
+	// which the client's terminal only does once told to, with the panel
+	// in focus.
+	here := filepath.Join(t.TempDir(), "drop me.txt")
+	if err := os.WriteFile(here, []byte("dropped"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a.clickText(t, "far-project/")
+	a.waitForScreen(t, "bracketed paste asked of the terminal", func(string) bool {
+		return strings.Contains(a.raw(), "\x1b[?2004h")
+	})
+	a.send(t, "\x1b[200~'"+here+"' \x1b[201~")
+	a.waitForScreen(t, "the drop sent and listed", func(s string) bool { return strings.Contains(s, "drop me.txt") && strings.Contains(s, "sent") })
+	if data, err := os.ReadFile(filepath.Join(far, "drop me.txt")); err != nil || string(data) != "dropped" {
+		t.Errorf("on the other machine: %q, %v", data, err)
+	}
 }
 
 // TestTheWheelTurnsTheOtherWayWhenSetTo: with [ui] invert_wheel, the wheel
@@ -589,4 +607,30 @@ func TestAFilesPanelThatCannotStartIsNotDockedAgainAndAgain(t *testing.T) {
 	if n == 0 || n > 4 {
 		t.Errorf("the new tab's pane is number %d: the panel was docked again and again\n%s", n, title)
 	}
+}
+
+// TestAPasteIsMarkedOnlyForAProgramThatAskedForIt: the client's terminal
+// marks pastes (bracketed paste), and a pane gets the markers only when
+// its program turned mode 2004 on, as a terminal of its own would do. If it
+// regresses, a program that never asked sees ^[[200~ around every paste,
+// or one that did — an agent's prompt, the remote browser — takes a paste
+// as typing, a dropped file's path as keys.
+func TestAPasteIsMarkedOnlyForAProgramThatAskedForIt(t *testing.T) {
+	a := startSession(t, 100, 20)
+	a.waitForScreen(t, "a pane", func(s string) bool { return strings.Contains(s, "┌") })
+	if !strings.Contains(a.raw(), "\x1b[?2004h") {
+		t.Fatal("the client did not ask its terminal for bracketed paste")
+	}
+	a.send(t, "cat -v\r")
+	a.sendUntil(t, "\x1b[200~plain-paste\x1b[201~\r", "the paste, unmarked", func(s string) bool {
+		return strings.Contains(s, "plain-paste")
+	})
+	if s := strings.Join(a.lines(), "\n"); strings.Contains(s, "200~") {
+		t.Fatalf("a program that did not ask got the markers:\n%s", s)
+	}
+	a.send(t, "\x04")
+	a.send(t, "printf '\\033[?2004h'; cat -v\r")
+	a.sendUntil(t, "\x1b[200~marked-paste\x1b[201~\r", "the paste, marked", func(s string) bool {
+		return strings.Contains(s, "^[[200~marked-paste^[[201~")
+	})
 }

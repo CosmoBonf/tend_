@@ -328,6 +328,8 @@ type PaneStatus struct {
 	MouseDrag   bool
 	MouseMotion bool
 	MouseSGR    bool
+	// BracketedPaste is the program asking for pastes marked as pastes.
+	BracketedPaste bool
 	// WheelKeys and AppCursor say the wheel over the pane is to be sent as
 	// arrow keys (alternate scroll), in application form when AppCursor is
 	// set: a full-screen program on the alternate screen that did not take

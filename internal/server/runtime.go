@@ -62,7 +62,10 @@ type paneRuntime struct {
 	// program opens the alternate screen without taking the mouse, and the
 	// form of those keys changes with the application cursor mode.
 	wheelKeys, appCursor bool
-	running              bool
+	// bracketedPaste is the pane's last-seen mode 2004, which a client
+	// is told of when it changes (poll).
+	bracketedPaste bool
+	running        bool
 	// closeOnExit closes the pane when its program ends, for a pane opened to
 	// run one thing — a user's command, the scrollback editor — whose frame
 	// would otherwise sit there saying "exited" until closed by hand. Set
@@ -232,6 +235,12 @@ func (rt *paneRuntime) poll(lastTitle string) observation {
 		rt.wheelKeys, rt.appCursor = keys, app
 		obs.mouseChanged = true
 	}
+	// Bracketed paste too: the client marks a paste as one only for a
+	// program that asked, and a program asks when it starts.
+	if paste := rt.screen.Modes().BracketedPaste; paste != rt.bracketedPaste {
+		rt.bracketedPaste = paste
+		obs.mouseChanged = true
+	}
 	if rt.dirty && rt.detector != nil {
 		rt.dirty = false
 		res, _ := rt.detector.Update(rt.screen)
@@ -334,23 +343,24 @@ func (rt *paneRuntime) status() PaneStatus {
 
 	modes := rt.screen.Modes()
 	st := PaneStatus{
-		Mouse:        modes.Mouse != vt.MouseOff,
-		MouseDrag:    modes.Mouse >= vt.MouseButtonEvent,
-		MouseMotion:  modes.Mouse >= vt.MouseAnyEvent,
-		MouseSGR:     modes.MouseEncoding == vt.MouseEncodingSGR || modes.MouseEncoding == vt.MouseEncodingSGRPixels,
-		WheelKeys:    rt.screen.WheelKeys(),
-		AppCursor:    modes.ApplicationCur,
-		Graphics:     rt.screen.KittyRevision(),
-		ID:           rt.id,
-		Title:        rt.title,
-		Agent:        rt.shown.Agent,
-		State:        rt.shown.State,
-		Presentation: rt.shownPresentation,
-		Rule:         rt.shownRule,
-		Message:      rt.shown.Message,
-		Running:      rt.running,
-		ExitErr:      rt.exitErr,
-		Pid:          rt.pty.Pid(),
+		Mouse:          modes.Mouse != vt.MouseOff,
+		MouseDrag:      modes.Mouse >= vt.MouseButtonEvent,
+		MouseMotion:    modes.Mouse >= vt.MouseAnyEvent,
+		MouseSGR:       modes.MouseEncoding == vt.MouseEncodingSGR || modes.MouseEncoding == vt.MouseEncodingSGRPixels,
+		WheelKeys:      rt.screen.WheelKeys(),
+		BracketedPaste: modes.BracketedPaste,
+		AppCursor:      modes.ApplicationCur,
+		Graphics:       rt.screen.KittyRevision(),
+		ID:             rt.id,
+		Title:          rt.title,
+		Agent:          rt.shown.Agent,
+		State:          rt.shown.State,
+		Presentation:   rt.shownPresentation,
+		Rule:           rt.shownRule,
+		Message:        rt.shown.Message,
+		Running:        rt.running,
+		ExitErr:        rt.exitErr,
+		Pid:            rt.pty.Pid(),
 	}
 	return st
 }

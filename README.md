@@ -279,9 +279,20 @@ click again (or enter) to open a folder; `..`, `↑` or backspace goes up,
 back. `⇣ download` (or `d`, or enter on a file) copies the file — or the
 whole folder — into your downloads folder (`~/Downloads`, or the one your
 desktop names), never over a file already there: a second copy is
-`name (2)`. It reads the machine through ssh with the connection's own
-login, sharing one connection between all of it, so only `sh`, `cat` and
-`tar` are needed there. Downloads go to the machine the session runs on.
+`name (2)`.
+
+To send something there, drag a file or a folder from your file manager
+and drop it on the panel (click the panel first, so it is the one in
+focus): it goes into the folder shown. Or click `⇡ send` (or `u`): the
+panel lists this machine's folders, in yellow, starting at your home;
+enter goes into a folder and sends a file, `⇡ send` (or `s`) sends the
+file or folder picked, whole, and `✕` (or esc) goes back. Nothing there
+is replaced either: a second copy is `name (2)`.
+
+It reads the machine through ssh with the connection's own login, sharing
+one connection between all of it, so only `sh`, `cat` and `tar` are
+needed there. Downloads go to, and what is sent comes from, the machine
+the session runs on.
 
 ### more than one account of an agent
 
