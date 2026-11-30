@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -50,7 +51,11 @@ func (s *SSH) command(ctx context.Context, script string, args ...string) *exec.
 	// panel's, and a question there would be typed over by the list. A
 	// machine never seen is trusted on first sight, as a connection with a
 	// password already is (sshconn.Args); a key that changed is refused.
-	argv = append(argv, "-o", "StrictHostKeyChecking=accept-new", "-o", "LogLevel=ERROR")
+	argv = append(argv, "-o", "StrictHostKeyChecking=accept-new", "-o", "LogLevel=ERROR",
+		// A link that died (a VPN that dropped, a laptop that slept) is
+		// noticed in a minute and a half rather than left hanging the
+		// panel's every click on a connection that answers nothing.
+		"-o", "ServerAliveInterval=30", "-o", "ServerAliveCountMax=3")
 	if s.AskpassID == "" {
 		argv = append(argv, "-o", "BatchMode=yes")
 	}
@@ -137,12 +142,30 @@ func parseListing(out []byte) []RemoteEntry {
 	return entries
 }
 
+// Progress is told how far a copy is: done bytes of total, total being
+// the size the far side gave (for a folder, du's, which is close and not
+// exact: a folder's percentage is held below 100 until it is done).
+type Progress func(done, total int64)
+
+// fetchFileScript says the file's size on a line, then sends it.
+const fetchFileScript = `n=$(wc -c < "$1") || exit 1
+printf '%s\n' $n
+exec cat -- "$1"`
+
+// fetchDirScript says about how big the folder is, in bytes, on a line,
+// then sends it as a tar.
+const fetchDirScript = `cd -- "$1" || exit 1
+s=$(du -sk -- "$2" 2>/dev/null | cut -f1)
+printf '%s\n' $((${s:-0} * 1024))
+exec tar -cf - -- "$2"`
+
 // Fetch copies a file or a folder from the other machine into the folder
 // dest, under a name nothing there has yet, and returns where it went. A
-// file comes as cat sends it; a folder as tar packs it, and is unpacked
-// here. It is written under a name of its own until it is all there, so
-// a download cut short leaves no file that looks whole.
-func (s *SSH) Fetch(ctx context.Context, remote string, dir bool, dest string) (string, error) {
+// file comes as cat sends it, and is checked to be the size the far side
+// said; a folder as tar packs it, and is unpacked here. It is written under
+// a name of its own until it is all there, so a download cut short leaves
+// no file that looks whole.
+func (s *SSH) Fetch(ctx context.Context, remote string, dir bool, dest string, progress Progress) (string, error) {
 	if err := os.MkdirAll(dest, 0o755); err != nil {
 		return "", err
 	}
@@ -150,9 +173,9 @@ func (s *SSH) Fetch(ctx context.Context, remote string, dir bool, dest string) (
 	part := target + ".part"
 	var cmd *exec.Cmd
 	if dir {
-		cmd = s.command(ctx, `cd -- "$1" && exec tar -cf - -- "$2"`, path.Dir(remote), path.Base(remote))
+		cmd = s.command(ctx, fetchDirScript, path.Dir(remote), path.Base(remote))
 	} else {
-		cmd = s.command(ctx, `exec cat -- "$1"`, remote)
+		cmd = s.command(ctx, fetchFileScript, remote)
 	}
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -163,15 +186,32 @@ func (s *SSH) Fetch(ctx context.Context, remote string, dir bool, dest string) (
 	if err := cmd.Start(); err != nil {
 		return "", err
 	}
-	if dir {
-		err = untar(pipe, part, path.Base(remote))
-	} else {
-		err = saveStream(pipe, part)
+	br := bufio.NewReaderSize(pipe, 64<<10)
+	var total int64
+	line, err := br.ReadString('\n')
+	if err == nil {
+		total, err = strconv.ParseInt(strings.TrimSpace(line), 10, 64)
+	}
+	counted := &countingReader{r: br, total: total, progress: progress}
+	if err == nil {
+		if dir {
+			err = untar(counted, part, path.Base(remote))
+		} else {
+			err = saveStream(counted, part)
+			if err == nil && counted.done != total {
+				err = fmt.Errorf("came short: %d of %d bytes", counted.done, total)
+			}
+		}
 	}
 	// Drained, so ssh is not left blocked on a write when the copy failed.
 	_, _ = io.Copy(io.Discard, pipe)
-	if werr := cmd.Wait(); err == nil && werr != nil {
+	if werr := cmd.Wait(); werr != nil {
+		// ssh's own word is the better one: a size line that never came
+		// is ssh failing, not a number that would not read.
 		err = sshError(werr, stderr.String())
+	}
+	if ctx.Err() != nil {
+		err = errors.New("cancelled")
 	}
 	if err != nil {
 		_ = os.RemoveAll(part)
@@ -180,9 +220,30 @@ func (s *SSH) Fetch(ctx context.Context, remote string, dir bool, dest string) (
 	return target, os.Rename(part, target)
 }
 
+// countingReader tells progress how much has been read through it.
+type countingReader struct {
+	r        io.Reader
+	done     int64
+	total    int64
+	progress Progress
+}
+
+func (c *countingReader) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	if n > 0 {
+		c.done += int64(n)
+		if c.progress != nil {
+			c.progress(c.done, c.total)
+		}
+	}
+	return n, err
+}
+
 // putFileScript writes what comes in on stdin to a file of the folder $1
 // named $2 — or "name (2).ext" and on when that is taken, as freeName does
 // here — under .part until it is all there, and says the name it took.
+// "All there" is $3 bytes: ssh cut off, or cancelled, ends cat's input as
+// if the file were over, and only the size tells a whole file from a cut.
 const putFileScript = `cd -- "$1" || exit 1
 case $2 in
 ?*.*) stem=${2%.*} ext=.${2##*.} ;;
@@ -190,11 +251,12 @@ case $2 in
 esac
 n=$2 i=2
 while [ -e "$n" ] || [ -e "$n.part" ]; do n="$stem ($i)$ext"; i=$((i+1)); done
-if cat > "$n.part" && mv -- "$n.part" "$n"; then printf '%s' "$n"; else rm -f -- "$n.part"; exit 1; fi`
+if cat > "$n.part" && [ "$(wc -c < "$n.part")" -eq "$3" ] && mv -- "$n.part" "$n"; then printf '%s' "$n"; else rm -f -- "$n.part"; echo "came short" >&2; exit 1; fi`
 
 // putDirScript unpacks the tar that comes in on stdin into a new folder of
 // $1 named $2, or "name (2)" and on. The tar is tend's own (packDir), so
-// unpacking it there needs no care about what is in it.
+// unpacking it there needs no care about what is in it; one cut short is
+// refused by tar.
 const putDirScript = `cd -- "$1" || exit 1
 n=$2 i=2
 while [ -e "$n" ] || [ -e "$n.part" ]; do n="$2 ($i)"; i=$((i+1)); done
@@ -203,19 +265,27 @@ if tar -xf - -C "$n.part" && mv -- "$n.part" "$n"; then printf '%s' "$n"; else r
 
 // Put copies a file or a folder of this machine into the folder dest of
 // the other, never over something there, and returns the name it took.
-func (s *SSH) Put(ctx context.Context, local string, dir bool, dest string) (string, error) {
+func (s *SSH) Put(ctx context.Context, local string, dir bool, dest string, progress Progress) (string, error) {
 	name := filepath.Base(local)
 	var cmd *exec.Cmd
 	var packErr chan error
 	var pr *io.PipeReader
 	if dir {
+		total, err := dirSize(local)
+		if err != nil {
+			return "", err
+		}
 		cmd = s.command(ctx, putDirScript, dest, name)
 		var pw *io.PipeWriter
 		pr, pw = io.Pipe()
 		cmd.Stdin = pr
 		packErr = make(chan error, 1)
 		go func() {
-			err := packDir(pw, local)
+			err := packDir(pw, local, func(n int64) {
+				if progress != nil {
+					progress(n, total)
+				}
+			})
 			pw.CloseWithError(err)
 			packErr <- err
 		}()
@@ -225,8 +295,12 @@ func (s *SSH) Put(ctx context.Context, local string, dir bool, dest string) (str
 			return "", err
 		}
 		defer f.Close()
-		cmd = s.command(ctx, putFileScript, dest, name)
-		cmd.Stdin = f
+		info, err := f.Stat()
+		if err != nil {
+			return "", err
+		}
+		cmd = s.command(ctx, putFileScript, dest, name, strconv.FormatInt(info.Size(), 10))
+		cmd.Stdin = &countingReader{r: f, total: info.Size(), progress: progress}
 	}
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -242,16 +316,38 @@ func (s *SSH) Put(ctx context.Context, local string, dir bool, dest string) (str
 			err = perr
 		}
 	}
+	if ctx.Err() != nil {
+		return "", errors.New("cancelled")
+	}
 	if err != nil {
 		return "", sshError(err, stderr.String())
 	}
 	return string(out), nil
 }
 
+// dirSize is the bytes of a folder's files, for a folder's progress.
+func dirSize(root string) (int64, error) {
+	var total int64
+	err := filepath.WalkDir(root, func(_ string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.Type().IsRegular() {
+			if info, err := d.Info(); err == nil {
+				total += info.Size()
+			}
+		}
+		return nil
+	})
+	return total, err
+}
+
 // packDir writes a folder's folders and files as a tar, named from inside
-// it: links and devices are left out, as untar leaves them out here.
-func packDir(w io.Writer, root string) error {
+// it: links and devices are left out, as untar leaves them out here. sent
+// is told the bytes of the files written so far.
+func packDir(w io.Writer, root string, sent func(int64)) error {
 	tw := tar.NewWriter(w)
+	var done int64
 	err := filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -287,8 +383,9 @@ func packDir(w io.Writer, root string) error {
 		if err != nil {
 			return err
 		}
-		_, err = io.Copy(tw, f)
-		f.Close()
+		defer f.Close()
+		_, err = io.Copy(tw, &countingReader{r: f, progress: func(n, _ int64) { sent(done + n) }})
+		done += info.Size()
 		return err
 	})
 	if err != nil {

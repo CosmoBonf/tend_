@@ -103,11 +103,11 @@ func TestADownloadNeverReplacesAFileAndAFolderComesWhole(t *testing.T) {
 	}
 
 	ctx := context.Background()
-	first, err := s.Fetch(ctx, filepath.Join(far, "notes.txt"), false, here)
+	first, err := s.Fetch(ctx, filepath.Join(far, "notes.txt"), false, here, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := s.Fetch(ctx, filepath.Join(far, "notes.txt"), false, here)
+	second, err := s.Fetch(ctx, filepath.Join(far, "notes.txt"), false, here, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +118,7 @@ func TestADownloadNeverReplacesAFileAndAFolderComesWhole(t *testing.T) {
 		t.Errorf("the file came as %q", data)
 	}
 
-	folder, err := s.Fetch(ctx, project, true, here)
+	folder, err := s.Fetch(ctx, project, true, here, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +128,7 @@ func TestADownloadNeverReplacesAFileAndAFolderComesWhole(t *testing.T) {
 		}
 	}
 
-	if _, err := s.Fetch(ctx, filepath.Join(far, "gone.txt"), false, here); err == nil {
+	if _, err := s.Fetch(ctx, filepath.Join(far, "gone.txt"), false, here, nil); err == nil {
 		t.Error("a file that is not there was downloaded")
 	}
 	leftovers, _ := filepath.Glob(filepath.Join(here, "*.part"))
@@ -171,11 +171,13 @@ type memFS struct {
 	dirs    map[string][]RemoteEntry
 	fetched []string
 	sent    []string
+	listed  []string
 }
 
 func (m *memFS) Home(context.Context) (string, error) { return "/home/cf", nil }
 
 func (m *memFS) List(_ context.Context, dir string) ([]RemoteEntry, error) {
+	m.listed = append(m.listed, dir)
 	e, ok := m.dirs[dir]
 	if !ok {
 		return nil, errors.New("Permission denied")
@@ -183,12 +185,15 @@ func (m *memFS) List(_ context.Context, dir string) ([]RemoteEntry, error) {
 	return e, nil
 }
 
-func (m *memFS) Fetch(_ context.Context, remote string, dir bool, dest string) (string, error) {
+func (m *memFS) Fetch(_ context.Context, remote string, dir bool, dest string, p Progress) (string, error) {
 	m.fetched = append(m.fetched, remote)
+	if p != nil {
+		p(50, 100)
+	}
 	return filepath.Join(dest, filepath.Base(remote)), nil
 }
 
-func (m *memFS) Put(_ context.Context, local string, dir bool, dest string) (string, error) {
+func (m *memFS) Put(_ context.Context, local string, dir bool, dest string, _ Progress) (string, error) {
 	kind := "file"
 	if dir {
 		kind = "dir"
@@ -197,11 +202,33 @@ func (m *memFS) Put(_ context.Context, local string, dir bool, dest string) (str
 	return filepath.Base(local), nil
 }
 
+// newTestRemote is a browser whose work for the other machine runs at
+// once, in the caller.
 func newTestRemote(fs RemoteFS) *Remote {
-	r := &Remote{fs: fs, name: "box", downloads: "/tmp/dl", hidden: true, lastClickRow: -1, cols: 40, rows: 20}
+	r := newRemote(fs, "box", "/tmp/dl")
+	r.cols, r.rows = 40, 20
 	r.async = func(work func() func(*Remote)) { work()(r) }
 	r.home()
 	return r
+}
+
+// queuedRemote is a browser whose work waits until settle runs it: the
+// other machine slow to answer, as over a VPN.
+func queuedRemote(fs RemoteFS) (*Remote, func()) {
+	r := newRemote(fs, "box", "/tmp/dl")
+	r.cols, r.rows = 40, 20
+	var queue []func() func(*Remote)
+	r.async = func(work func() func(*Remote)) { queue = append(queue, work) }
+	settle := func() {
+		for len(queue) > 0 {
+			work := queue[0]
+			queue = queue[1:]
+			work()(r)
+		}
+	}
+	r.home()
+	settle()
+	return r, settle
 }
 
 func (r *Remote) shownNames() []string {
@@ -340,7 +367,7 @@ func TestAFileOrAFolderIsSentToTheOtherMachineWithoutReplacingAnything(t *testin
 
 	ctx := context.Background()
 	for _, want := range []string{"notes.txt", "notes (2).txt"} {
-		got, err := s.Put(ctx, file, false, far)
+		got, err := s.Put(ctx, file, false, far, nil)
 		if err != nil || got != want {
 			t.Fatalf("sent as %q, %v; want %q", got, err, want)
 		}
@@ -349,7 +376,7 @@ func TestAFileOrAFolderIsSentToTheOtherMachineWithoutReplacingAnything(t *testin
 		}
 	}
 	for _, want := range []string{"my project", "my project (2)"} {
-		got, err := s.Put(ctx, project, true, far)
+		got, err := s.Put(ctx, project, true, far, nil)
 		if err != nil || got != want {
 			t.Fatalf("sent as %q, %v; want %q", got, err, want)
 		}
@@ -359,7 +386,7 @@ func TestAFileOrAFolderIsSentToTheOtherMachineWithoutReplacingAnything(t *testin
 			}
 		}
 	}
-	if _, err := s.Put(ctx, file, false, filepath.Join(far, "missing")); err == nil {
+	if _, err := s.Put(ctx, file, false, filepath.Join(far, "missing"), nil); err == nil {
 		t.Error("sent into a folder that is not there")
 	}
 	if leftovers, _ := filepath.Glob(filepath.Join(far, "*.part")); len(leftovers) > 0 {
@@ -410,6 +437,10 @@ func TestAFileDroppedOnThePanelIsSentWhereverTheTerminalQuotesIt(t *testing.T) {
 	fs := &memFS{dirs: map[string][]RemoteEntry{"/home/cf": {}}}
 	r := newTestRemote(fs)
 	r.Paste("'" + a + "'")
+	if len(fs.sent) != 0 || r.sending == nil {
+		t.Fatalf("a drop sent at once, before its folder was chosen: %q", fs.sent)
+	}
+	r.Key(Key{Name: "s"})
 	if len(fs.sent) != 1 || fs.sent[0] != "file:"+a+"→/home/cf" {
 		t.Errorf("a drop sent %q", fs.sent)
 	}
@@ -456,17 +487,218 @@ func TestSendPicksAFileOrAFolderOfThisMachine(t *testing.T) {
 
 	r.Key(Key{Name: "u"})
 	r.Key(Key{Name: "G"}) // docs
-	r.Key(Key{Name: "s"})
+	r.Key(Key{Name: "s"}) // next: where
+	if r.near != nil || r.sending == nil {
+		t.Fatal("what to send was picked and where was not asked")
+	}
+	r.Key(Key{Name: "s"}) // here
 	r.Key(Key{Name: "u"}) // again, from where it was left
 	r.Key(Key{Name: "G"})
 	r.Key(Key{Name: "enter"})
 	r.Key(Key{Name: "G"}) // plan.md
 	r.Key(Key{Name: "enter"})
+	r.Key(Key{Name: "s"})
 	want := []string{"dir:" + filepath.Join(here, "docs") + "→/srv", "file:" + filepath.Join(here, "docs", "plan.md") + "→/srv"}
 	if strings.Join(fs.sent, "|") != strings.Join(want, "|") {
 		t.Errorf("sent %q, want %q", fs.sent, want)
 	}
 	if r.near != nil {
 		t.Error("still picking after sending")
+	}
+}
+
+// TestWhatIsSentGoesToTheFolderChosen: after picking what to send, the
+// other machine's folders are up to choose where; the button says the
+// folder it will go to — the one the cursor is on, or the one shown — and
+// files there are no place to send to. Esc sends nothing. If it regresses,
+// a send lands wherever the panel happened to be, as the owner found.
+func TestWhatIsSentGoesToTheFolderChosen(t *testing.T) {
+	here := t.TempDir()
+	file := filepath.Join(here, "report.pdf")
+	if err := os.WriteFile(file, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	fs := &memFS{dirs: map[string][]RemoteEntry{
+		"/home/cf":         {{Name: "uploads", Dir: true}, {Name: "notes.txt"}},
+		"/home/cf/uploads": {},
+	}}
+	r := newTestRemote(fs)
+	g := vt.NewGrid(40, 20, 0)
+
+	r.Paste(file)
+	r.Draw(g)
+	if !strings.Contains(g.Line(0).Text(), "report.pdf → where") {
+		t.Errorf("the heading does not ask where: %q", g.Line(0).Text())
+	}
+	r.Key(Key{Name: "down"}) // uploads
+	r.Draw(g)
+	if !strings.Contains(g.Line(19).Text(), "send to uploads/") {
+		t.Errorf("the button does not name the folder: %q", g.Line(19).Text())
+	}
+	r.Key(Key{Name: "down"}) // notes.txt
+	r.Key(Key{Name: "enter"})
+	if len(fs.fetched) != 0 || r.sending == nil {
+		t.Fatal("enter on a file while choosing where downloaded it")
+	}
+	r.Draw(g)
+	if !strings.Contains(g.Line(19).Text(), "send to here") {
+		t.Errorf("on a file, the button should send to the folder shown: %q", g.Line(19).Text())
+	}
+	r.Key(Key{Name: "up"})
+	bottom := g.Line(19).Text()
+	r.Draw(g)
+	bottom = g.Line(19).Text()
+	x := utf8.RuneCountInString(bottom[:strings.Index(bottom, "send to")])
+	r.Mouse(Mouse{X: x, Y: 19, Press: true})
+	if len(fs.sent) != 1 || fs.sent[0] != "file:"+file+"→/home/cf/uploads" {
+		t.Errorf("sent %q", fs.sent)
+	}
+
+	r.Paste(file)
+	r.Key(Key{Name: "esc"})
+	if len(fs.sent) != 1 || r.sending != nil {
+		t.Errorf("esc: sent %q, still choosing %v", fs.sent, r.sending != nil)
+	}
+}
+
+// TestEachCopyIsListedWithHowFarItIs: a download or a send going on is
+// listed with a bar and its percentage, never 100% before it is over; then
+// ✓, or ✗ with why. If it regresses, a large file goes with no word of how
+// far it is, which is what the owner asked for.
+func TestEachCopyIsListedWithHowFarItIs(t *testing.T) {
+	fs := &memFS{dirs: map[string][]RemoteEntry{"/home/cf": {{Name: "big.iso"}, {Name: "gone.bin"}}}}
+	r, settle := queuedRemote(fs)
+	g := vt.NewGrid(40, 20, 0)
+
+	r.Key(Key{Name: "down"})
+	r.Key(Key{Name: "d"})
+	r.transfers[0].done.Store(42)
+	r.transfers[0].total.Store(100)
+	r.Draw(g)
+	row := g.Line(17).Text()
+	if !strings.Contains(row, "⇣ big.iso") || !strings.Contains(row, "42%") || !strings.Contains(row, "█") {
+		t.Errorf("a download going on: %q", row)
+	}
+	r.transfers[0].done.Store(100)
+	r.Draw(g)
+	if row := g.Line(17).Text(); strings.Contains(row, "100%") {
+		t.Errorf("100%% before it was over: %q", row)
+	}
+	settle()
+	r.Draw(g)
+	if row := g.Line(17).Text(); !strings.Contains(row, "✓ big.iso") {
+		t.Errorf("a download that is over: %q", row)
+	}
+
+	failing := &failFS{memFS: fs}
+	r.fs = failing
+	r.Key(Key{Name: "down"})
+	r.Key(Key{Name: "d"})
+	settle()
+	r.Draw(g)
+	if row := g.Line(17).Text(); !strings.Contains(row, "✗ gone.bin") || !strings.Contains(row, "No such file") {
+		t.Errorf("a download that failed: %q", row)
+	}
+	if r.Running() {
+		t.Error("still running after both came back")
+	}
+}
+
+type failFS struct{ *memFS }
+
+func (f *failFS) Fetch(context.Context, string, bool, string, Progress) (string, error) {
+	return "", errors.New("No such file")
+}
+
+// TestTheBrowserNeverWaitsForTheOtherMachine: a folder opened while the
+// last one is still being read opens; one seen before shows at once, with
+// no "reading", while it is read again behind; the folder the cursor rests
+// on is read before it is opened. If it regresses, clicks are dropped
+// while the other machine answers, and every folder waits a round trip —
+// the slowness the owner felt over the VPN.
+func TestTheBrowserNeverWaitsForTheOtherMachine(t *testing.T) {
+	fs := &memFS{dirs: map[string][]RemoteEntry{
+		"/home/cf":   {{Name: "a", Dir: true}, {Name: "b", Dir: true}},
+		"/home/cf/a": {{Name: "in-a"}},
+		"/home/cf/b": {{Name: "in-b"}},
+	}}
+	r, settle := queuedRemote(fs)
+	if r.far.path != "/home/cf" {
+		t.Fatalf("in %q", r.far.path)
+	}
+	// The cursor rests on a: read before it is asked for.
+	r.Key(Key{Name: "down"})
+	settle()
+	if _, ok := r.cache["/home/cf/a"]; !ok {
+		t.Errorf("the folder under the cursor was not read ahead: %q", fs.listed)
+	}
+	r.Key(Key{Name: "enter"})
+	if r.far.path != "/home/cf/a" || r.loading {
+		t.Errorf("a, read ahead, did not show at once: in %q, loading %v", r.far.path, r.loading)
+	}
+	settle()
+
+	// Up, and into b, before the other machine has answered either.
+	r.Key(Key{Name: "backspace"})
+	r.Key(Key{Name: "down"})
+	r.Key(Key{Name: "enter"})
+	settle()
+	if r.far.path != "/home/cf/b" {
+		t.Errorf("a folder opened while another was being read went to %q", r.far.path)
+	}
+}
+
+// TestACopyCutShortIsNeverTakenForAWholeOne: the far side keeps a file
+// sent only when every byte said came; ssh cut off ends cat's input as if
+// the file were over. If it regresses, a send interrupted leaves a short
+// file on the other machine under the real name.
+func TestACopyCutShortIsNeverTakenForAWholeOne(t *testing.T) {
+	s := fakeSSH(t)
+	far := t.TempDir()
+	cmd := s.command(context.Background(), putFileScript, far, "half.bin", "1000")
+	cmd.Stdin = strings.NewReader("only this much")
+	if err := cmd.Run(); err == nil {
+		t.Error("a file short of its size was kept")
+	}
+	if entries, _ := os.ReadDir(far); len(entries) != 0 {
+		t.Errorf("left on the other machine: %v", entries)
+	}
+}
+
+// TestProgressIsToldUpToTheWhole: the copy tells how far it is as it
+// goes, up to the size the far side gave, both ways.
+func TestProgressIsToldUpToTheWhole(t *testing.T) {
+	s := fakeSSH(t)
+	far, here := t.TempDir(), t.TempDir()
+	data := strings.Repeat("x", 300_000)
+	if err := os.WriteFile(filepath.Join(far, "big.bin"), []byte(data), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var last, total int64
+	if _, err := s.Fetch(context.Background(), filepath.Join(far, "big.bin"), false, here, func(d, t int64) { last, total = d, t }); err != nil {
+		t.Fatal(err)
+	}
+	if last != 300_000 || total != 300_000 {
+		t.Errorf("download told %d of %d", last, total)
+	}
+	last, total = 0, 0
+	if _, err := s.Put(context.Background(), filepath.Join(here, "big.bin"), false, far, func(d, t int64) { last, total = d, t }); err != nil {
+		t.Fatal(err)
+	}
+	if last != 300_000 || total != 300_000 {
+		t.Errorf("send told %d of %d", last, total)
+	}
+	if err := os.MkdirAll(filepath.Join(here, "dir"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(here, "dir", "f"), []byte(data), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	last, total = 0, 0
+	if _, err := s.Put(context.Background(), filepath.Join(here, "dir"), true, far, func(d, t int64) { last, total = d, t }); err != nil {
+		t.Fatal(err)
+	}
+	if last != 300_000 || total != 300_000 {
+		t.Errorf("a folder sent told %d of %d", last, total)
 	}
 }

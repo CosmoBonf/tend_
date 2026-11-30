@@ -283,11 +283,20 @@ desktop names), never over a file already there: a second copy is
 
 To send something there, drag a file or a folder from your file manager
 and drop it on the panel (click the panel first, so it is the one in
-focus): it goes into the folder shown. Or click `⇡ send` (or `u`): the
-panel lists this machine's folders, in yellow, starting at your home;
-enter goes into a folder and sends a file, `⇡ send` (or `s`) sends the
-file or folder picked, whole, and `✕` (or esc) goes back. Nothing there
-is replaced either: a second copy is `name (2)`.
+focus), or click `⇡ send` (or `u`): the panel lists this machine's
+folders, in yellow, starting at your home; enter goes into a folder, and
+`▸ next` (or `s`, or enter on a file) takes the file or folder picked.
+Then the other machine's folders are up to choose where it goes: click
+the folder, or go into it, and the green button says where it will land —
+`⇡ send to uploads/`, or `send to here` for the folder shown; `✕` (or
+esc) sends nothing. Folders go whole, and nothing there is replaced: a
+second copy is `name (2)`.
+
+Each download and send is listed above the buttons as it goes: `⇣` or
+`⇡`, its name, a bar and how far it is (`42%`), and `✕` at the end to
+stop it. When it is over it shows `✓`, or `✗` and why; a click puts one
+that is over away. A copy cut short — stopped, or the connection lost —
+leaves nothing that looks whole, on either side.
 
 It reads the machine through ssh with the connection's own login, sharing
 one connection between all of it, so only `sh`, `cat` and `tar` are

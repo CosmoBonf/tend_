@@ -14,8 +14,10 @@ import (
 // commands: the first one logs in and stays behind as the master, and each
 // listing after it opens a channel on that connection — a round trip, where
 // a login is several, and a password asked once rather than at every
-// folder. The master goes a little while after the last command, so a
-// panel closed leaves no connection open for long.
+// folder. The master goes ten minutes after the last command: a panel left
+// open while one reads something else finds its connection still there,
+// rather than logging in again on the next click, which is what made it
+// feel slow; a panel closed leaves none open for longer than that.
 //
 // The socket is in a folder only this user can enter, named by ssh's %C,
 // a hash of the host, port and user, which keeps the path short enough for
@@ -28,7 +30,7 @@ func muxOptions() []string {
 	return []string{
 		"-o", "ControlMaster=auto",
 		"-o", "ControlPath=" + filepath.Join(dir, "%C"),
-		"-o", "ControlPersist=120",
+		"-o", "ControlPersist=600",
 	}
 }
 

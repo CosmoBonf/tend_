@@ -534,8 +534,13 @@ func TestAnSSHConnectionsSpaceShowsTheOtherMachinesFolders(t *testing.T) {
 		return strings.Contains(a.raw(), "\x1b[?2004h")
 	})
 	a.send(t, "\x1b[200~'"+here+"' \x1b[201~")
-	a.waitForScreen(t, "the drop sent and listed", func(s string) bool { return strings.Contains(s, "drop me.txt") && strings.Contains(s, "sent") })
-	if data, err := os.ReadFile(filepath.Join(far, "drop me.txt")); err != nil || string(data) != "dropped" {
+	// Where it goes is asked: the folder picked, far-project.
+	a.waitForScreen(t, "where to send it asked", func(s string) bool {
+		return strings.Contains(s, "→ where?") && strings.Contains(s, "send far-project/")
+	})
+	a.send(t, "s")
+	a.waitForScreen(t, "the drop sent", func(s string) bool { return strings.Contains(s, "✓ drop me.txt") })
+	if data, err := os.ReadFile(filepath.Join(far, "far-project", "drop me.txt")); err != nil || string(data) != "dropped" {
 		t.Errorf("on the other machine: %q, %v", data, err)
 	}
 }
