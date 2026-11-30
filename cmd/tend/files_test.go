@@ -469,16 +469,31 @@ func TestThePanelOpensInEveryTabUnlessClosedThere(t *testing.T) {
 	})
 }
 
-// TestAnSSHConnectionsSpaceHasNoFilesPanelUnlessAskedFor: with the panel
-// opening in every tab, a space the ssh list opens for a connection gets
-// none — it would show this machine's files beside the other machine's
-// shell, in the width a wide lxc list needs — and prefix+f still opens one
-// there, which then stays. If it regresses, every connection opens beside
-// a panel of the wrong machine's files, as the owner's did.
-func TestAnSSHConnectionsSpaceHasNoFilesPanelUnlessAskedFor(t *testing.T) {
-	t.Setenv("PATH", filepath.Dir(buildBinary(t))+string(os.PathListSeparator)+os.Getenv("PATH"))
+// TestAnSSHConnectionsSpaceShowsTheOtherMachinesFolders: a space the ssh
+// list opens for a connection gets a files panel of the machine it logs
+// into — its folders, hidden ones too, read through ssh with the
+// connection's own arguments — and not this machine's. If it regresses,
+// the panel beside a shell on another machine shows the wrong machine's
+// files, as the owner's did, or none.
+func TestAnSSHConnectionsSpaceShowsTheOtherMachinesFolders(t *testing.T) {
+	// The panel is this build's, whatever tend the shell running the tests
+	// was started from says it is.
+	tend := buildBinary(t)
+	t.Setenv("TEND_BIN_PATH", tend)
+	t.Setenv("PATH", filepath.Dir(tend)+string(os.PathListSeparator)+os.Getenv("PATH"))
 	bin, store := t.TempDir(), filepath.Join(t.TempDir(), "ssh.toml")
-	if err := os.WriteFile(filepath.Join(bin, "ssh"), []byte("#!/bin/sh\necho \"FAKE SSH $*\"\nexec sh\n"), 0o755); err != nil {
+	// The connection's pane is a shell that says it is ssh; the panel's
+	// commands, which end in the script for the far side, run here, in a
+	// home of the far side's own.
+	far := t.TempDir()
+	for _, name := range []string{".far-secrets", "far-project"} {
+		if err := os.MkdirAll(filepath.Join(far, name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fake := "#!/bin/sh\nfor a; do last=$a; done\ncase $last in\n'sh -c '*) HOME=" + far +
+		" exec sh -c \"$last\" ;;\nesac\necho \"FAKE SSH $*\"\nexec sh\n"
+	if err := os.WriteFile(filepath.Join(bin, "ssh"), []byte(fake), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
@@ -495,27 +510,16 @@ func TestAnSSHConnectionsSpaceHasNoFilesPanelUnlessAskedFor(t *testing.T) {
 	withConfig(t, cfg)
 
 	a := startSession(t, 140, 30)
-	panel := func(s string) bool { return strings.Contains(s, " files ─") }
-	a.waitForScreen(t, "the panel in the first space", panel)
+	a.waitForScreen(t, "the panel in the first space", func(s string) bool { return strings.Contains(s, " files ─") })
 
 	a.clickText(t, "⇄ ssh")
 	a.waitForScreen(t, "the ssh list", func(string) bool { return strings.Contains(a.sidebarText(), "○ box") })
 	a.clickAt(t, 5, a.lineContaining(t, "○ box"))
 	a.clickAt(t, 5, a.lineContaining(t, "○ box"))
-	a.waitForScreen(t, "box open", func(s string) bool { return strings.Contains(s, "FAKE SSH -- box") })
-	// Absence has no event to wait for: long enough for the panel, which
-	// opened within a frame or two in the first space, to have come.
-	time.Sleep(1500 * time.Millisecond)
-	if screen := strings.Join(a.lines(), "\n"); panel(screen) {
-		t.Fatalf("the connection's space got a files panel:\n%s", screen)
-	}
-
-	a.send(t, "\x02f")
-	a.waitForScreen(t, "the panel, asked for", panel)
-	time.Sleep(time.Second)
-	if !panel(strings.Join(a.lines(), "\n")) {
-		t.Fatal("a panel opened by hand in the connection's space was put away")
-	}
+	a.waitForScreen(t, "box open, beside the other machine's folders", func(s string) bool {
+		return strings.Contains(s, "FAKE SSH -- box") && strings.Contains(s, "⇄ box") &&
+			strings.Contains(s, ".far-secrets/") && strings.Contains(s, "far-project/")
+	})
 }
 
 // TestTheWheelTurnsTheOtherWayWhenSetTo: with [ui] invert_wheel, the wheel

@@ -403,7 +403,10 @@ func (t *tui) sshPaneExited(pane uint64) bool {
 		if w.ID != ws {
 			continue
 		}
-		if w.Group == sshGroup && len(w.Tabs) == 1 && len(w.Tabs[0].Panes) == 1 {
+		// The files panel beside it does not count: it is the connection's
+		// too (filesCommandLocked), and a space left with it alone would
+		// browse a machine nobody is logged into any more.
+		if w.Group == sshGroup && len(w.Tabs) == 1 && t.onlyPaneBesidePanelLocked(w.Tabs[0].Panes, pane) {
 			// Opened before this client started: a space of the ssh group
 			// whose only pane this is was opened as a connection.
 			alone, known = true, true
@@ -436,6 +439,21 @@ func (t *tui) sshPaneExited(pane uint64) bool {
 	}
 	if err != nil {
 		t.setMessage(err.Error(), true)
+	}
+	return true
+}
+
+// onlyPaneBesidePanelLocked is whether pane is the only one of panes that
+// is not a files panel.
+func (t *tui) onlyPaneBesidePanelLocked(panes []uint64, pane uint64) bool {
+	title := map[uint64]string{}
+	for _, p := range t.snap.Panes {
+		title[p.ID] = p.Title
+	}
+	for _, id := range panes {
+		if id != pane && title[id] != filesTitle {
+			return false
+		}
 	}
 	return true
 }

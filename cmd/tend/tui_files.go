@@ -2,6 +2,7 @@ package main
 
 import (
 	"github.com/auth-com-br/tend/internal/proto"
+	"github.com/auth-com-br/tend/internal/sshconn"
 )
 
 // The file explorer is a panel: a pane docked along the left of the tab,
@@ -17,6 +18,54 @@ const filesTitle = "files"
 // TEND_BIN_PATH: the client's own path means nothing on a remote machine,
 // and "tend" may not be on the PATH a pane starts with.
 var filesCommand = []string{"/bin/sh", "-c", `exec "${TEND_BIN_PATH:-tend}" files`}
+
+// remoteFilesScript is the panel of an ssh connection's space: tend files
+// browsing the other machine, with ssh's arguments for the connection after
+// the name and the connection to ask the password for.
+const remoteFilesScript = `name=$1 id=$2
+shift 2
+exec "${TEND_BIN_PATH:-tend}" files -ssh "$name" -ssh-askpass "$id" -- "$@"`
+
+// filesCommandLocked is what the panel runs in the space in view: in an
+// ssh connection's, the other machine's folders — the owner's request, as
+// this machine's files beside a shell on another were the wrong ones —
+// and this machine's everywhere else.
+func (t *tui) filesCommandLocked() []string {
+	c, ok := t.sshConnInViewLocked()
+	if !ok {
+		return filesCommand
+	}
+	id := ""
+	if c.Password != "" {
+		id = c.ID
+	}
+	return append([]string{"/bin/sh", "-c", remoteFilesScript, "tend-files", c.Name, id}, c.Args()...)
+}
+
+// sshConnInViewLocked is the connection whose space is in view, if it is
+// one and its connection is still saved.
+func (t *tui) sshConnInViewLocked() (sshconn.Connection, bool) {
+	if !t.sshSpaceLocked() {
+		return sshconn.Connection{}, false
+	}
+	t.sshLoadLocked()
+	for _, c := range t.ssh.store.Connections {
+		if o, open := t.sshOpenLocked(c.ID); open && o.workspace == t.workspace {
+			return c, true
+		}
+	}
+	for _, w := range t.snap.Workspaces {
+		if w.ID != t.workspace {
+			continue
+		}
+		for _, c := range t.ssh.store.Connections {
+			if c.Name == w.Name {
+				return c, true
+			}
+		}
+	}
+	return sshconn.Connection{}, false
+}
 
 // toggleFiles opens the panel, goes to it, or closes it.
 func (t *tui) toggleFiles() error {
@@ -64,8 +113,9 @@ func (t *tui) toggleFiles() error {
 	}
 	t.filesByHand[t.tab] = true
 	share, onRight := t.filesShareLocked(right-left), !t.config.FilesOnLeft()
+	command := t.filesCommandLocked()
 	t.mu.Unlock()
-	created, err := t.client.DockPane(focus, share, onRight, proto.PaneSpec{Command: filesCommand, Title: filesTitle})
+	created, err := t.client.DockPane(focus, share, onRight, proto.PaneSpec{Command: command, Title: filesTitle})
 	if err != nil {
 		if t.reportStaleServer(err) {
 			return nil
@@ -140,12 +190,14 @@ func (t *tui) ensureFiles() {
 			has, panel = true, p.ID
 		}
 	}
-	// An ssh connection's space works on the other machine, and the panel
-	// would show this one's files beside it, taking the width a wide table
-	// of lxc list or docker ps needs (the owner's report): it does not open
-	// there by itself, and one that did, before this, is put away. One
-	// opened by hand stays.
-	if t.sshSpaceLocked() && !t.filesByHand[tab] {
+	// An ssh connection's space works on the other machine, and its panel
+	// is that machine's folders (filesCommandLocked). A space of the ssh
+	// group whose connection is not saved any more has no machine to show:
+	// the panel does not open there by itself, since this machine's files
+	// beside a shell on another are the wrong ones, and one that did is put
+	// away. One opened by hand stays.
+	_, remote := t.sshConnInViewLocked()
+	if t.sshSpaceLocked() && !remote && !t.filesByHand[tab] {
 		if !has || t.filesEnsuring[tab] {
 			t.mu.Unlock()
 			return
@@ -189,11 +241,12 @@ func (t *tui) ensureFiles() {
 	}
 	t.filesEnsuring[tab] = true
 	share, onRight := t.filesShareLocked(right-left), !t.config.FilesOnLeft()
+	command := t.filesCommandLocked()
 	t.mu.Unlock()
 
 	go func() {
 		_, _, err := t.client.DockPaneUnless(focus, share, onRight,
-			proto.PaneSpec{Command: filesCommand, Title: filesTitle}, filesTitle)
+			proto.PaneSpec{Command: command, Title: filesTitle}, filesTitle)
 		t.mu.Lock()
 		delete(t.filesEnsuring, tab)
 		if err == nil {

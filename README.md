@@ -271,9 +271,17 @@ you alone; a password is in it as typed, and ssh is given it by tend through
 machine it has never seen (`StrictHostKeyChecking=accept-new`; a key that
 changed is still refused) and works in a session on this machine.
 
-A connection's space has no files panel of its own: it would list this
-machine's files beside the other machine's shell. `ctrl+b f` opens one
-there anyway, and it stays.
+A connection's space has a files panel of the machine it logs into: `⇄`
+and the connection's name, then the folder you are in there, starting at
+the home you log in to, hidden folders and files too. Click to pick,
+click again (or enter) to open a folder; `..`, `↑` or backspace goes up,
+`~` home, `⟳` reads it again, `.*` hides the hidden entries or shows them
+back. `⇣ download` (or `d`, or enter on a file) copies the file — or the
+whole folder — into your downloads folder (`~/Downloads`, or the one your
+desktop names), never over a file already there: a second copy is
+`name (2)`. It reads the machine through ssh with the connection's own
+login, sharing one connection between all of it, so only `sh`, `cat` and
+`tar` are needed there. Downloads go to the machine the session runs on.
 
 ### more than one account of an agent
 

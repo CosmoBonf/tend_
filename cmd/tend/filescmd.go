@@ -13,6 +13,7 @@ import (
 	"github.com/auth-com-br/tend/internal/config"
 	"github.com/auth-com-br/tend/internal/explorer"
 	"github.com/auth-com-br/tend/internal/server"
+	"github.com/auth-com-br/tend/internal/sshconn"
 )
 
 // runFiles is the file explorer. prefix+f docks it on the left of a tab in
@@ -23,6 +24,8 @@ func runFiles(args []string) error {
 	fs := flag.NewFlagSet("files", flag.ExitOnError)
 	editor := fs.String("editor", "", "command to edit files with (default: $VISUAL, $EDITOR, vi)")
 	still := fs.Bool("still", false, "stay in the directory given rather than follow the pane beside the panel")
+	sshName := fs.String("ssh", "", "browse the other machine of an ssh connection by this name; ssh's arguments follow --")
+	sshAskpass := fs.String("ssh-askpass", "", "the saved connection whose password tend gives ssh")
 	fs.Usage = func() {
 		fs.Output().Write([]byte("usage: tend files [-editor cmd] [directory]\n\n" +
 			"A tree of the project with what git says about each file, the\n" +
@@ -33,6 +36,9 @@ func runFiles(args []string) error {
 	_ = fs.Parse(args)
 	if !term.IsTerminal(int(os.Stdin.Fd())) {
 		return errors.New("files draws on a terminal, and stdin is not one")
+	}
+	if *sshName != "" {
+		return runRemoteFiles(*sshName, *sshAskpass, fs.Args())
 	}
 	dir := fs.Arg(0)
 	// Started by a panel handing over to a new build: its state comes along
@@ -139,4 +145,21 @@ func withoutEnv(env []string, name string) []string {
 		}
 	}
 	return out
+}
+
+// runRemoteFiles is the panel of an ssh connection's space: the other
+// machine's folders, through ssh with the arguments the connection's pane
+// logs in with (sshconn.Connection.Args), and downloads saved here.
+func runRemoteFiles(name, askpass string, sshArgs []string) error {
+	if len(sshArgs) == 0 {
+		return errors.New("files -ssh: ssh's arguments go after --")
+	}
+	bin, err := os.Executable()
+	if err != nil {
+		bin = "tend"
+	}
+	r := explorer.NewRemote(&explorer.SSH{
+		Args: sshArgs, AskpassID: askpass, AskpassEnv: sshconn.AskpassEnv, Bin: bin,
+	}, name, explorer.DownloadDir())
+	return explorer.RunRemote(r, os.Stdin, os.Stdout)
 }
