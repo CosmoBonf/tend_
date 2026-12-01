@@ -1250,15 +1250,33 @@ func paneText(screen *vt.Screen, p proto.PaneTextParams) string {
 	last := min(max(top+toRow, 0), total-1)
 
 	var out []byte
+	joined := false
 	for at := first; at <= last; at++ {
 		row := grid.Line(at - history)
 		if at < history {
 			row = main.HistoryLine(at)
 		}
-		if at > first {
+		if at > first && !joined {
 			out = append(out, '\n')
 		}
+		joined = false
 		if row == nil {
+			continue
+		}
+
+		// A row the text ran off the edge of is one line with the next, as
+		// every terminal copies it. Breaking it cut a `claude --resume <id>`
+		// the owner copied in two where the pane had wrapped it: the shell
+		// ran claude with half an id and the other half as a command, and
+		// the conversation looked lost. Its right end is kept, since a space
+		// there is the one between two words, not padding.
+		if !p.Block && at < last && row.Wrapped() {
+			start := 0
+			if at == first {
+				start = fromCol
+			}
+			out = append(out, cellsOf(row, start, row.Len()-1)...)
+			joined = true
 			continue
 		}
 

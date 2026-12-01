@@ -5,6 +5,9 @@ release's notes on GitHub and what "what's new" shows inside tend.
 
 ## Unreleased
 
+#### Fixed
+- **A line the pane wrapped is copied as one line.** Selecting text with the mouse put a line break wherever the pane had folded a long line, so a copied `claude --resume <id>` pasted as half an id and a stray command, and the conversation looked lost. A fold is now joined back, as any terminal copies it; lines that really end, and rectangles (`alt`+drag), are as before. Needs the new server: `tend handoff`.
+
 #### New
 - **Send files and folders to an ssh connection's machine.** Drop a file or a folder from your file manager on the panel of a connection's space, or click `⇡ send` to pick one from this machine's folders; then choose the folder there it goes to — the button says where, `⇡ send to uploads/`. Folders go whole, and nothing there is replaced — a second copy is `name (2)`.
 - **Every download and send shows how far it is.** Listed above the buttons with a bar and a percentage as it goes, `✕` to stop it, then `✓` or `✗` with why. One cut short leaves nothing that looks whole.

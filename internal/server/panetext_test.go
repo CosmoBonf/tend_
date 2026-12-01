@@ -160,3 +160,33 @@ func TestPaneTextReadsTheScreenThatIsShowing(t *testing.T) {
 		t.Errorf("back on the main screen = %q, want the shell", back)
 	}
 }
+
+// TestALineTheTerminalWrappedIsCopiedAsOne: a command the pane was too narrow
+// for is folded onto the next row, and copying it must give back the one line
+// that was printed. Broken at the fold, a pasted `claude --resume <id>` ran
+// claude with half the id and the rest as a command of its own, and the
+// conversation the owner was resuming looked gone. A line that really ended,
+// and a space that falls at the fold, are both kept as they were.
+func TestALineTheTerminalWrappedIsCopiedAsOne(t *testing.T) {
+	const id = "claude --resume 4f7182a5-0854-4ab8-9aaf-bdaa2eb9c211"
+	screen := textScreen(t, 20, 8, id, "next line")
+
+	run := proto.PaneTextParams{FromRow: 0, FromCol: 0, ToRow: 3, ToCol: 19}
+	if got, want := paneText(screen, run), id+"\nnext line"; got != want {
+		t.Errorf("wrapped command = %q, want %q", got, want)
+	}
+
+	// The fold falls on the space between "two" and "words": col 19 of the
+	// first row is that space, and it is part of the text.
+	spaced := textScreen(t, 20, 4, "aaaaaaaaaaaaaaa two words")
+	all := proto.PaneTextParams{FromRow: 0, FromCol: 0, ToRow: 1, ToCol: 19}
+	if got, want := paneText(spaced, all), "aaaaaaaaaaaaaaa two words"; got != want {
+		t.Errorf("space at the fold = %q, want %q", got, want)
+	}
+
+	// A rectangle is columns, not lines: its rows stay rows.
+	block := proto.PaneTextParams{FromRow: 0, FromCol: 0, ToRow: 1, ToCol: 5, Block: true}
+	if got, want := paneText(screen, block), "claude\n82a5-0"; got != want {
+		t.Errorf("block = %q, want %q", got, want)
+	}
+}
