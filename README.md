@@ -281,6 +281,17 @@ whole folder — into your downloads folder (`~/Downloads`, or the one your
 desktop names), never over a file already there: a second copy is
 `name (2)`.
 
+To change a file there, pick it and click `✎ edit` (or `e`): it opens in
+your editor (the one the files panel uses) in a tab of its own, on a copy
+here, so typing is as quick as on this machine however slow the link is.
+Each time you save, the file is sent back — `✓` and `saved notes.txt on
+box` say it arrived. It is written in place, so it keeps its owner, its
+permissions, and a link stays a link. If the file was changed there after
+you opened it, your save is not sent over it: the panel says so and where
+your text is kept. Text files up to 5 MB; a log or an image is downloaded
+instead. The copies are readable by you alone and are removed when the
+panel closes.
+
 To send something there, drag a file or a folder from your file manager
 and drop it on the panel (click the panel first, so it is the one in
 focus), or click `⇡ send` (or `u`): the panel lists this machine's

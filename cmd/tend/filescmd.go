@@ -161,5 +161,16 @@ func runRemoteFiles(name, askpass string, sshArgs []string) error {
 	r := explorer.NewRemote(&explorer.SSH{
 		Args: sshArgs, AskpassID: askpass, AskpassEnv: sshconn.AskpassEnv, Bin: bin,
 	}, name, explorer.DownloadDir())
+	// A file of the other machine is edited here, in a tab of this
+	// session, with the editor the local panel uses: every key instant,
+	// rather than a round trip of the link each (explorer/remote_edit.go).
+	opener := &explorer.SessionOpener{
+		Socket: os.Getenv(api.EnvSocketPath),
+		Pane:   os.Getenv(api.EnvPaneID),
+		Choose: server.Editor,
+	}
+	if opener.Socket != "" && opener.Pane != "" {
+		r.EditWith(func(local string) error { return opener.Open(local, 0) })
+	}
 	return explorer.RunRemote(r, os.Stdin, os.Stdout)
 }

@@ -220,6 +220,80 @@ func (s *SSH) Fetch(ctx context.Context, remote string, dir bool, dest string, p
 	return target, os.Rename(part, target)
 }
 
+// readFileScript sends a file no bigger than $2 bytes, its size on a line
+// first. Too big, or not a file, is said rather than sent: what is edited
+// comes whole into memory, and a log of gigabytes is downloaded instead.
+const readFileScript = `[ -f "$1" ] || { echo "not a file" >&2; exit 1; }
+[ -r "$1" ] || { echo "cannot read it: permission denied" >&2; exit 1; }
+n=$(wc -c < "$1") || exit 1
+n=$((n))
+[ "$n" -le "$2" ] || { echo "too big to edit here ($n bytes): download it" >&2; exit 1; }
+printf '%s\n' $n
+exec cat -- "$1"`
+
+// ReadFile is a file of the other machine, whole.
+func (s *SSH) ReadFile(ctx context.Context, remote string, limit int64) ([]byte, error) {
+	out, err := s.run(ctx, readFileScript, remote, strconv.FormatInt(limit, 10))
+	if err != nil {
+		return nil, err
+	}
+	line, data, ok := bytes.Cut(out, []byte{'\n'})
+	n, perr := strconv.Atoi(strings.TrimSpace(string(line)))
+	if !ok || perr != nil {
+		return nil, errors.New("the other machine sent something that is not the file")
+	}
+	if len(data) != n {
+		return nil, fmt.Errorf("came short: %d of %d bytes", len(data), n)
+	}
+	return data, nil
+}
+
+// ErrChangedThere is a save refused because the file on the other machine
+// is no longer what was opened: somebody, or a program, wrote it since.
+var ErrChangedThere = errors.New("changed on the other machine since it was opened")
+
+// writeFileScript writes what comes in on stdin over the file $1, $2
+// bytes long. It lands in a temporary file first, so a connection cut
+// mid-way never leaves the real one half written; then it is copied in
+// place, rather than moved over it, so the file keeps its owner, its mode,
+// its hard links, and a link stays a link to the file it pointed at — a
+// config under /etc/nginx/sites-enabled is usually one. The temporary file
+// is the user's alone (umask) while it holds the text.
+const writeFileScript = `umask 077
+tmp=$(mktemp 2>/dev/null) || { tmp="${TMPDIR:-/tmp}/tend-edit.$$"; : > "$tmp" || exit 1; }
+if cat > "$tmp" && [ "$(wc -c < "$tmp")" -eq "$2" ]; then
+	if cat -- "$tmp" > "$1"; then rm -f -- "$tmp"; exit 0; fi
+	rm -f -- "$tmp"; exit 1
+fi
+rm -f -- "$tmp"; echo "came short" >&2; exit 1`
+
+// WriteFile saves data over a file of the other machine, after checking
+// it still holds was. The check and the write are two round trips, not
+// one: a write landing between them is not caught, which is a window of a
+// round trip against the minutes an edit is open for.
+func (s *SSH) WriteFile(ctx context.Context, remote string, data, was []byte) error {
+	now, err := s.ReadFile(ctx, remote, int64(len(was))+1)
+	switch {
+	case err != nil && strings.Contains(err.Error(), "too big"):
+		return ErrChangedThere
+	case err != nil:
+		return err
+	case !bytes.Equal(now, was):
+		return ErrChangedThere
+	}
+	cmd := s.command(ctx, writeFileScript, remote, strconv.Itoa(len(data)))
+	cmd.Stdin = bytes.NewReader(data)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		if ctx.Err() != nil {
+			return errors.New("cancelled")
+		}
+		return sshError(err, stderr.String())
+	}
+	return nil
+}
+
 // countingReader tells progress how much has been read through it.
 type countingReader struct {
 	r        io.Reader

@@ -172,6 +172,27 @@ type memFS struct {
 	fetched []string
 	sent    []string
 	listed  []string
+	// files are the files' bytes, for editing.
+	files map[string][]byte
+}
+
+func (m *memFS) ReadFile(_ context.Context, remote string, limit int64) ([]byte, error) {
+	data, ok := m.files[remote]
+	if !ok {
+		return nil, errors.New("not a file")
+	}
+	if int64(len(data)) > limit {
+		return nil, errors.New("too big to edit here")
+	}
+	return append([]byte(nil), data...), nil
+}
+
+func (m *memFS) WriteFile(_ context.Context, remote string, data, was []byte) error {
+	if !bytes.Equal(m.files[remote], was) {
+		return ErrChangedThere
+	}
+	m.files[remote] = append([]byte(nil), data...)
+	return nil
 }
 
 func (m *memFS) Home(context.Context) (string, error) { return "/home/cf", nil }

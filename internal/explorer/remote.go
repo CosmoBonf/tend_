@@ -52,6 +52,12 @@ type RemoteFS interface {
 	// Put copies local into the folder dest there, and returns the name
 	// it was given.
 	Put(ctx context.Context, local string, dir bool, dest string, progress Progress) (string, error)
+	// ReadFile is a file's bytes, refused when it is over limit.
+	ReadFile(ctx context.Context, remote string, limit int64) ([]byte, error)
+	// WriteFile replaces a file's bytes with data, provided it still holds
+	// was: what somebody else wrote there meanwhile is never written over
+	// (ErrChangedThere).
+	WriteFile(ctx context.Context, remote string, data, was []byte) error
 }
 
 // listing is a folder as the browser shows it: the folder, what is in it,
@@ -179,6 +185,7 @@ type transfer struct {
 	// over, failed and note are the loop's: set when the copy returns.
 	over, failed bool
 	note         string
+	err          error
 	cancel       context.CancelFunc
 }
 
@@ -211,6 +218,13 @@ type Remote struct {
 	unreadable map[string]bool
 
 	transfers []*transfer
+
+	// edits are the files of the other machine open in an editor here,
+	// by their path there (remote_edit.go); editDir holds their copies,
+	// and openEditor opens one in a tab.
+	edits      map[string]*edit
+	editDir    string
+	openEditor func(local string) error
 
 	loading      bool
 	hidden       bool
@@ -254,6 +268,10 @@ func newRemote(fs RemoteFS, name, downloads string) *Remote {
 	r.nearHome, _ = os.UserHomeDir()
 	return r
 }
+
+// EditWith opens files to edit in a tab, through open. Without it the
+// panel downloads and sends, and edits nothing.
+func (r *Remote) EditWith(open func(local string) error) { r.openEditor = open }
 
 // Quit reports whether the browser was told to close.
 func (r *Remote) Quit() bool { return r.quit }
@@ -410,6 +428,13 @@ func (r *Remote) goHome() {
 
 // startTransfer adds one to the list and runs copy away from the loop.
 func (r *Remote) startTransfer(up bool, name string, copy func(ctx context.Context, progress Progress) (string, error), done func(*Remote, *transfer, string)) {
+	r.startTransferThen(up, name, copy, done, nil)
+}
+
+// startTransferThen is startTransfer with ended told when it is over,
+// whether it went or not. Given here rather than set on the transfer
+// after: the copy may be over before this returns.
+func (r *Remote) startTransferThen(up bool, name string, copy func(ctx context.Context, progress Progress) (string, error), done func(*Remote, *transfer, string), ended func(*Remote, *transfer)) {
 	ctx, cancel := context.WithCancel(context.Background())
 	tr := &transfer{up: up, name: name, started: time.Now(), cancel: cancel}
 	r.transfers = append(r.transfers, tr)
@@ -423,10 +448,13 @@ func (r *Remote) startTransfer(up bool, name string, copy func(ctx context.Conte
 		return func(r *Remote) {
 			tr.over = true
 			if err != nil {
-				tr.failed, tr.note = true, err.Error()
+				tr.failed, tr.note, tr.err = true, err.Error(), err
 				r.say(name+": "+err.Error(), true)
 			} else {
 				done(r, tr, result)
+			}
+			if ended != nil {
+				ended(r, tr)
 			}
 			r.pruneTransfers()
 		}
@@ -705,6 +733,8 @@ func (r *Remote) Key(k Key) {
 		switch k.Name {
 		case "d":
 			r.download()
+		case "e":
+			r.edit()
 		case "u", "s":
 			r.pick()
 		case "r":
@@ -927,6 +957,9 @@ func (r *Remote) drawButtons(g *vt.Grid) {
 		button(" ↑ ", styleButton, r.up)
 	default:
 		button(" ⇣ download ", styleButton, r.download)
+		if r.openEditor != nil {
+			button(" ✎ edit ", styleButton, r.edit)
+		}
 		button(" ⇡ send ", styleButton, r.pick)
 		button(" ↑ ", styleButton, r.up)
 		button(" ⟳ ", styleButton, r.reload)
@@ -954,6 +987,8 @@ func RunRemote(r *Remote, in *os.File, out io.Writer) error {
 		return err
 	}
 	defer term.Restore(fd, state)
+	// The copies being edited go with the panel: one may hold a .env.
+	defer r.closeEdits()
 	_, _ = io.WriteString(out, enterRemoteScreen)
 	defer io.WriteString(out, leaveRemoteScreen)
 
@@ -1014,7 +1049,9 @@ func RunRemote(r *Remote, in *os.File, out io.Writer) error {
 				}
 			}
 		case <-tick.C:
-			if !r.Running() {
+			// A save in the editor is noticed here, a stat per open file.
+			saved := r.Editing() && r.checkEdits()
+			if !saved && !r.Running() {
 				continue
 			}
 		case <-resized:
