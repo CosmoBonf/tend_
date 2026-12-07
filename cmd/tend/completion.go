@@ -22,7 +22,7 @@ var commands = []struct{ name, help string }{
 	{"context", "add to, list or clear what the agents are to be handed"},
 	{"gitlab", "keep a token for a GitLab: login, logout, status"},
 	{"mcp", "the agents' MCP servers: list them, test them"},
-	{"browser", "the session's browsers: status, open, select, attach"},
+	{"browser", "the session's browsers: status, open, select, attach, install"},
 	{"terminal", "set or clear the outer window's title"},
 	{"layout", "save or rebuild a tab's arrangement"},
 	{"events", "follow a session's events"},

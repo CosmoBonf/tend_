@@ -332,3 +332,18 @@ func TestTheContextPanelOpensForWhatTheBrowserSends(t *testing.T) {
 		return !strings.Contains(s, "CONTEXT") && strings.Contains(s, "note: should be green") && strings.Contains(s, "selector: h1")
 	})
 }
+
+// TestInstallingForTheUsersBrowserSaysWhatIsLeft: `tend browser install`
+// names the folder to load, the browsers it registered tend in, the steps
+// Chrome keeps for a person, and the setting that makes tend use that
+// browser.
+// If it regresses, the extension is written somewhere nobody is told of,
+// or loaded and never used because the setting was not said.
+func TestInstallingForTheUsersBrowserSaysWhatIsLeft(t *testing.T) {
+	out := ownInstallSteps(browserext.Own{Extension: "/x/.own/extension", Registered: []string{"/home/me/.config/google-chrome"}}, "default")
+	for _, want := range []string{"/x/.own/extension", "/home/me/.config/google-chrome", "chrome://extensions", "Load unpacked", "profile = \"own\""} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in:\n%s", want, out)
+		}
+	}
+}

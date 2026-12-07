@@ -66,6 +66,28 @@ profile are not touched.
   starts the bridge, so it is not tried. With none of them, the page opens
   in the desktop's browser without the extension, and tend says so.
   `[browser] command` opens a browser of your own instead, also without it.
+  On a Mac the browsers are app bundles and none is on the PATH, so after
+  the commands the same browsers are looked for in `/Applications` and
+  `~/Applications` (`Google Chrome.app/Contents/MacOS/Google Chrome`, ...);
+  before that, a Mac with Chrome always got the desktop's browser without
+  the extension. Tried on 2026-12-07 on a Mac mini M4 with Google Chrome
+  158, headless, through the keeper: the bridge attached and `tend browser
+  open` reached it.
+- **The user's own browser** (`tend browser install`, `[browser] profile =
+  "own"`): the extension in the profile used every day, with its logins and
+  other extensions. tend cannot load it there: Chrome refuses the DevTools
+  pipe on its default profile since version 136. So `install` writes the
+  extension to `<data>/tend/browser/.own/extension`, to be loaded once with
+  chrome://extensions → Developer mode → Load unpacked; writes a bridge
+  script that names the session, since a browser the user starts carries
+  none of tend's environment; and registers the host in each browser's own
+  data directory that exists (`~/Library/Application Support/Google/Chrome`
+  on a Mac, `~/.config/google-chrome` on Linux, and the others'). The
+  extension's fixed key gives it the ID the registration names. With
+  `profile = "own"`, a page goes to the extension when it is attached, else
+  opens as `[browser] command` or the desktop opens it, and tend's own
+  browser is never started. Over `--remote` the bridge still dials the
+  session on this machine.
 
 A second page for the same session opens as a tab in the browser already
 running on that profile.

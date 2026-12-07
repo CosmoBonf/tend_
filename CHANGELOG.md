@@ -6,9 +6,11 @@ release's notes on GitHub and what "what's new" shows inside tend.
 ## Unreleased
 
 #### Fixed
+- **tend's browser works on a Mac.** The toolbar's Browser (`ctrl+b B`) looked for Chrome, Chromium or Edge only by command name, which a Mac does not have, so it opened your usual browser without tend's extension and picking elements for an agent (`Alt+Shift+T`) did nothing. It now finds them in Applications, and opens with the extension.
 - **A line the pane wrapped is copied as one line.** Selecting text with the mouse put a line break wherever the pane had folded a long line, so a copied `claude --resume <id>` pasted as half an id and a stray command, and the conversation looked lost. A fold is now joined back, as any terminal copies it; lines that really end, and rectangles (`alt`+drag), are as before. Needs the new server: `tend handoff`.
 
 #### New
+- **tend's extension in your own browser.** `tend browser install` sets up tend's extension for the Chrome (or Chromium, Edge, Vivaldi) you use every day, with your logins and other extensions; load it once in chrome://extensions with Load unpacked, as it says, and add `profile = "own"` under `[browser]` in the settings. Pages from the toolbar's Browser then open there, and what you pick goes to the agents as before.
 - **Edit a file of an ssh connection's machine without the lag.** In the panel of a connection's space, pick a file and click `✎ edit` (or `e`): it opens in your editor in a tab, on a copy here, so every key is instant even on a link of 200 ms or more, and each save is sent back on its own. The file keeps its owner and permissions and a link stays a link; one changed there since you opened it is never written over — the panel says where your text is. Text files up to 5 MB.
 - **Send files and folders to an ssh connection's machine.** Drop a file or a folder from your file manager on the panel of a connection's space, or click `⇡ send` to pick one from this machine's folders; then choose the folder there it goes to — the button says where, `⇡ send to uploads/`. Folders go whole, and nothing there is replaced — a second copy is `name (2)`.
 - **Every download and send shows how far it is.** Listed above the buttons with a bar and a percentage as it goes, `✕` to stop it, then `✓` or `✗` with why. One cut short leaves nothing that looks whole.

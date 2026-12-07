@@ -74,21 +74,88 @@ func Prepare(root, tendBin string) (Profile, error) {
 	if err := os.WriteFile(p.Host, []byte(script), 0o755); err != nil {
 		return p, err
 	}
+	return p, registerHost(p.UserData, p.Host)
+}
+
+// registerHost writes the host's registration into a browser's data
+// directory, where the browser looks when the extension asks for the host
+// by name: NativeMessagingHosts, under the --user-data-dir it was started
+// with, or under its own when it was started as the user starts it.
+func registerHost(userData, host string) error {
 	manifest, err := json.MarshalIndent(map[string]any{
 		"name":            HostName,
 		"description":     "tend: the session this browser was opened for",
-		"path":            p.Host,
+		"path":            host,
 		"type":            "stdio",
 		"allowed_origins": []string{"chrome-extension://" + ExtensionID + "/"},
 	}, "", "  ")
 	if err != nil {
-		return p, err
+		return err
 	}
-	hosts := filepath.Join(p.UserData, "NativeMessagingHosts")
+	hosts := filepath.Join(userData, "NativeMessagingHosts")
 	if err := os.MkdirAll(hosts, 0o755); err != nil {
-		return p, err
+		return err
 	}
-	return p, os.WriteFile(filepath.Join(hosts, HostName+".json"), append(manifest, '\n'), 0o644)
+	return os.WriteFile(filepath.Join(hosts, HostName+".json"), append(manifest, '\n'), 0o644)
+}
+
+// Own is tend's extension set up for the browser the user runs every day,
+// in their own profile, with their logins and their other extensions.
+//
+// tend cannot put it there itself. What it does for its own profile —
+// DevTools' Extensions.loadUnpacked over --remote-debugging-pipe — Chrome
+// has refused on the default profile since version 136, so that a program
+// cannot drive the profile that holds the user's logins. So the extension
+// is written where it can be loaded once by hand (chrome://extensions,
+// Developer mode, Load unpacked), and the host is registered in the
+// browser's own data directory, where the extension finds it from then on.
+// The extension's ID is fixed by its key, so the registration names it
+// before it is loaded.
+type Own struct {
+	// Extension is the folder to load unpacked: rewritten by each install,
+	// so installing again and reloading brings the extension up to date.
+	Extension string
+	// Host is the bridge's start script, which names the session: a
+	// browser the user starts carries none of tend's environment.
+	Host string
+	// Registered is the browsers' data directories the host went into.
+	Registered []string
+}
+
+// InstallOwn writes the extension and the host under root, and registers
+// the host in each of dataDirs that exists — a browser never started has
+// no directory yet, and one made for it would be a profile it never reads.
+func InstallOwn(root, tendBin, session string, dataDirs []string) (Own, error) {
+	dir := filepath.Join(root, ".own")
+	o := Own{Extension: filepath.Join(dir, "extension"), Host: filepath.Join(dir, "tend-browser-host")}
+	if err := writeExtension(o.Extension); err != nil {
+		return o, err
+	}
+	script := "#!/bin/sh\nTEND_BROWSER_SESSION=" + shellQuote(session) + "\nexport TEND_BROWSER_SESSION\nexec " +
+		shellQuote(tendBin) + " browser bridge \"$@\"\n"
+	if err := os.WriteFile(o.Host, []byte(script), 0o755); err != nil {
+		return o, err
+	}
+	for _, d := range dataDirs {
+		if info, err := os.Stat(d); err != nil || !info.IsDir() {
+			continue
+		}
+		if err := registerHost(d, o.Host); err != nil {
+			return o, err
+		}
+		o.Registered = append(o.Registered, d)
+	}
+	return o, nil
+}
+
+// OwnDataDirs is where this machine's browsers keep their users' profiles,
+// the candidates' browsers in their order.
+func OwnDataDirs() []string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil
+	}
+	return platformDataDirs(home)
 }
 
 // writeExtension replaces the extension on disk with the one built in.
@@ -155,7 +222,38 @@ func Find(program string, lookPath func(string) (string, error)) (string, error)
 			return path, nil
 		}
 	}
+	// A Mac keeps its browsers in app bundles, none of them on the PATH:
+	// with only the command names tried, a Mac with Chrome found no browser,
+	// opened the desktop's own without the extension, and picking elements
+	// for an agent never worked there. LookPath takes an absolute path and
+	// answers whether it is an executable, which is the question.
+	for _, path := range installedApps() {
+		if found, err := lookPath(path); err == nil {
+			return found, nil
+		}
+	}
 	return "", ErrNoBrowser
+}
+
+// installedApps is where this machine's browsers live outside the PATH, in
+// the candidates' order; a variable so a test can name them.
+var installedApps = platformApps
+
+// macApps are the candidates' app bundles on a Mac, in the same order and
+// for the same reasons: each bundle's executable has the bundle's name.
+var macApps = []string{"Chromium", "Microsoft Edge", "Vivaldi", "Google Chrome for Testing", "Google Chrome"}
+
+// appPaths is each of macApps' executable, in /Applications and then in
+// the user's own ~/Applications, where a browser installed without an
+// administrator's password goes.
+func appPaths(home string) []string {
+	var out []string
+	for _, app := range macApps {
+		for _, dir := range []string{"/Applications", filepath.Join(home, "Applications")} {
+			out = append(out, filepath.Join(dir, app+".app", "Contents", "MacOS", app))
+		}
+	}
+	return out
 }
 
 // Args are the browser's arguments: the profile's data directory, the

@@ -388,10 +388,20 @@ func (c Config) FilesWidth() int {
 // Program names which browser (chromium, brave-browser, ...), else the
 // first found. Command, when set, replaces all that with a program of the
 // user's own, the page's URL added last, and no extension.
+//
+// Profile "own" is the user's everyday browser with tend's extension
+// installed in it by hand (`tend browser install`): pages open there —
+// through the extension when it is attached, else as Command or the
+// desktop opens a page — and tend's own browser is never started.
 type Browser struct {
 	Program string `toml:"program"`
 	Command string `toml:"command"`
+	Profile string `toml:"profile"`
 }
+
+// OwnBrowser is whether pages go to the user's own browser, with tend's
+// extension installed there, rather than to tend's.
+func (b Browser) OwnBrowser() bool { return b.Profile == "own" }
 
 // Update configures where `tend update` and the background check look.
 type Update struct {

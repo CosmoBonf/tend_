@@ -594,3 +594,20 @@ func TestLoadLenientKeepsWhatItKnows(t *testing.T) {
 		t.Error("a file that is not TOML is still an error, to be said")
 	}
 }
+
+// TestTheUsersOwnBrowserIsASetting: [browser] profile = "own" sends pages
+// to the user's everyday browser, and anything else, or nothing, to tend's.
+// If it regresses, the setting `tend browser install` asks for is refused
+// as unknown, or ignored and tend's own browser opens all the same.
+func TestTheUsersOwnBrowserIsASetting(t *testing.T) {
+	c, err := LoadFile(writeConfig(t, "[browser]\nprofile = \"own\"\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !c.Browser.OwnBrowser() {
+		t.Error(`profile = "own" is the user's own browser`)
+	}
+	if (Browser{}).OwnBrowser() || (Browser{Profile: "tend"}).OwnBrowser() {
+		t.Error("tend's browser unless own is asked for")
+	}
+}

@@ -18,7 +18,8 @@ import (
 // opened: a Chromium-family browser in a profile of the session's own with
 // tend's extension in it, which attaches as it starts, so picking elements
 // for the context works from the first page. [browser] command instead
-// opens a browser of the user's own, without the extension; and a machine
+// opens a browser of the user's own, without the extension, and [browser]
+// profile = "own" the user's own with it (`tend browser install`); and a machine
 // with no browser that can load the extension opens the desktop's own, and
 // says so. All on this machine, not the server's: over --remote the page is
 // wanted where the user is.
@@ -40,7 +41,7 @@ func (t *tui) openInBrowser(url string) {
 	t.lastURL = url
 	t.urlHistory = rememberURL(t.urlHistory, url)
 	history := append([]string(nil), t.urlHistory...)
-	command, program := t.config.Browser.Command, t.config.Browser.Program
+	command, program, own := t.config.Browser.Command, t.config.Browser.Program, t.config.Browser.OwnBrowser()
 	session, host := t.session, t.host
 	t.mu.Unlock()
 	saveURLHistory(history)
@@ -50,6 +51,17 @@ func (t *tui) openInBrowser(url string) {
 			t.setMessage("opened in the attached browser: "+url, false)
 			return
 		}
+	}
+	if own {
+		// The user's own browser, with the extension installed by hand: it
+		// attaches when it starts, so a page asked for while it is closed
+		// opens it, and the next goes through the extension.
+		if err := openURLWith(command, url); err != nil {
+			t.copyToClipboard(url, "no browser here ("+err.Error()+"); link copied")
+			return
+		}
+		t.setMessage("opening "+url+" in your browser", false)
+		return
 	}
 	if command == "" {
 		used, err := launchTendBrowser(session, host, program, url)
