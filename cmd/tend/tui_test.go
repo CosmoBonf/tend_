@@ -3394,3 +3394,28 @@ func TestAnEmptySpaceSaysHowToFillIt(t *testing.T) {
 		return strings.Contains(s, "┌") && !strings.Contains(s, "empty space")
 	})
 }
+
+// TestTheClientAsksForTheArrowAndGivesBackTheIBeam: the client asks its
+// terminal for the arrow pointer while it runs (OSC 22) and gives the I-beam
+// back when it detaches. If the first regresses, the pointer over tend's
+// buttons and menus is a text editor's bar, as the owner saw on a Mac; if
+// the second does, the shell left behind keeps an arrow over its text.
+func TestTheClientAsksForTheArrowAndGivesBackTheIBeam(t *testing.T) {
+	a := startSession(t, 100, 20)
+	a.waitForScreen(t, "a pane", func(s string) bool { return strings.Contains(s, "┌") })
+	if !strings.Contains(a.raw(), ui.PointerArrow) {
+		t.Fatal("the client did not ask its terminal for the arrow")
+	}
+	a.send(t, "\x02d")
+	exited := make(chan error, 1)
+	go func() { exited <- a.pty.Wait() }()
+	select {
+	case <-exited:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the client did not exit after detaching")
+	}
+	raw := a.raw()
+	if i, j := strings.LastIndex(raw, ui.PointerText), strings.LastIndex(raw, ui.PointerArrow); i < 0 || i < j {
+		t.Fatal("the client left without giving its terminal the I-beam back")
+	}
+}

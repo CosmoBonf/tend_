@@ -65,6 +65,19 @@ const EnableMouse = "\x1b[?1002h\x1b[?1006h"
 // every later click in that window emit gibberish, so it is always undone.
 const DisableMouse = "\x1b[?1002l\x1b[?1006l"
 
+// PointerArrow asks the client's terminal to show the arrow over its window
+// (OSC 22, a CSS cursor name), and PointerText gives back the I-beam a
+// terminal shows over text. tend draws buttons, menus and a sidebar, and the
+// owner found the I-beam over them on a Mac: the terminal keeps the pointer of
+// a text editor unless the program says otherwise. Ghostty, kitty, foot and
+// xterm take it; a terminal that does not know OSC 22 ignores it, as Apple's
+// Terminal does. "text" rather than a pop on the way out, because only kitty
+// keeps a stack of pointers, and the I-beam is every terminal's own.
+const (
+	PointerArrow = "\x1b]22;default\x1b\\"
+	PointerText  = "\x1b]22;text\x1b\\"
+)
+
 // EnableMotion asks for a report every time the pointer moves, not only while
 // a button is held. DisableMotion goes back to the quieter mode.
 //

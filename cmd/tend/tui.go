@@ -2015,7 +2015,7 @@ func enterFullScreen(mouse bool) (func(), error) {
 	// as a path rather than as keys.
 	io.WriteString(os.Stdout, "\x1b[?1049h\x1b[?25l\x1b[2J\x1b[H\x1b[?2004h")
 	if mouse {
-		io.WriteString(os.Stdout, ui.EnableMouse)
+		io.WriteString(os.Stdout, ui.EnableMouse+ui.PointerArrow)
 	}
 
 	var once sync.Once
@@ -2024,7 +2024,7 @@ func enterFullScreen(mouse bool) (func(), error) {
 			// Mouse reporting is always turned off, even if it was never
 			// turned on: a terminal left reporting makes every later click in
 			// that window emit gibberish.
-			io.WriteString(os.Stdout, ui.DisableMotion+ui.DisableMouse+"\x1b[?2004l\x1b[0m\x1b[?25h\x1b[?1049l")
+			io.WriteString(os.Stdout, ui.DisableMotion+ui.DisableMouse+ui.PointerText+"\x1b[?2004l\x1b[0m\x1b[?25h\x1b[?1049l")
 			_ = term.Restore(fd, state)
 		})
 	}, nil
