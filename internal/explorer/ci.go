@@ -421,6 +421,13 @@ func (m *Model) ciSummary() (ciState, bool) {
 // ciFooterText is what the footer says of the CI, "" for nothing.
 func (m *Model) ciFooterText() (string, vt.Style) {
 	if len(m.ci.runs) == 0 {
+		if m.ci.err != "" {
+			// gh answered with an error — not logged in, most often, on a
+			// machine where gh was installed and never set up. Said, so the
+			// CI does not just vanish: on the owner's Mac it did, and read as
+			// tend having lost it. A click opens the view, which says why.
+			return "CI !", styleRed
+		}
 		return "", styleDim
 	}
 	s, ok := m.ciSummary()
@@ -763,7 +770,14 @@ func (m *Model) drawCI(g *vt.Grid) {
 		case c.key == "" || c.busy:
 			msg = "reading the runs…"
 		}
-		put(g, 2, 2, truncate(msg, m.cols-3), styleDim, m.cols)
+		// Wrapped, not cut: gh's reason ends in what to do about it
+		// ("… please run: gh auth login"), past the width of a docked panel.
+		for i, line := range wrapWords(msg, m.cols-3) {
+			if 2+i >= m.rows-1 {
+				break
+			}
+			put(g, 2, 2+i, truncate(line, m.cols-3), styleDim, m.cols)
+		}
 	}
 	top := ciTop(m, len(rows))
 	for i := 0; i < m.rows-3 && top+i < len(rows); i++ {
@@ -815,4 +829,26 @@ func (m *Model) drawCI(g *vt.Grid) {
 		}
 	}
 	put(g, 1, m.rows-1, truncate("enter open · L log · y copy log · r rerun · o browser · esc", m.cols-2), styleDim, m.cols)
+}
+
+// wrapWords breaks text at spaces into lines of at most width cells; a word
+// longer than that is left whole, for truncate to cut.
+func wrapWords(text string, width int) []string {
+	var lines []string
+	line := ""
+	for _, w := range strings.Fields(text) {
+		switch {
+		case line == "":
+			line = w
+		case runewidth.StringWidth(line)+1+runewidth.StringWidth(w) <= width:
+			line += " " + w
+		default:
+			lines = append(lines, line)
+			line = w
+		}
+	}
+	if line != "" {
+		lines = append(lines, line)
+	}
+	return lines
 }

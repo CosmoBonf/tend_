@@ -229,3 +229,31 @@ func TestAPreviewCopiesWhatIsDraggedOverAndAllOnY(t *testing.T) {
 		t.Errorf("y copied %q, said %q", got, p.message)
 	}
 }
+
+// TestACIThatGHCannotReadSaysSoInsteadOfVanishing: when gh fails — not
+// logged in, the usual case on a new machine — the footer still shows the CI
+// button, marked, and the view it opens says gh's reason. If it regresses,
+// the CI disappears from the panel without a word, as it did on the owner's
+// Mac, and reads as tend having lost it.
+func TestACIThatGHCannotReadSaysSoInsteadOfVanishing(t *testing.T) {
+	bin := t.TempDir()
+	script := "#!/bin/sh\necho 'To get started with GitHub CLI, please run:  gh auth login' >&2\nexit 4\n"
+	if err := os.WriteFile(filepath.Join(bin, "gh"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("TMPDIR", t.TempDir())
+	work, _ := remoteAndClone(t)
+	gitIn(t, work, "remote", "set-url", "origin", "git@github.com:owner/repo.git")
+
+	m := New(work, nil)
+	screen(m, 50, 14)
+	pollCI(m)
+	if text := screen(m, 50, 14); !strings.Contains(text, "CI !") {
+		t.Fatalf("the footer should say the CI could not be read:\n%s", text)
+	}
+	keys(m, "C")
+	if text := screen(m, 50, 14); !strings.Contains(text, "auth login") {
+		t.Errorf("the CI view should say gh's reason:\n%s", text)
+	}
+}
