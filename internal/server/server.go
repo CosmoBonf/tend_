@@ -1272,11 +1272,32 @@ func (s *Server) readPane(rt *paneRuntime) {
 	defer s.wg.Done()
 	defer close(rt.gone)
 
+	// The terminal's answers go back to the program from a goroutine of
+	// their own, in order, as herdr's response writer does: written from
+	// here, a program that asks and never reads its input would fill the
+	// terminal's input queue and stop this reader, and with it the output
+	// the program is blocked writing. Past the queue's room an answer is
+	// dropped, as nobody is reading them.
+	answers := make(chan []byte, 64)
+	defer close(answers)
+	go func() {
+		for b := range answers {
+			_, _ = rt.pty.Write(b)
+		}
+	}()
+
 	buf := make([]byte, readBuffer)
 	for {
 		n, err := rt.pty.Read(buf)
 		if n > 0 {
-			for _, text := range rt.write(buf[:n]) {
+			copies, replies := rt.write(buf[:n])
+			for _, b := range replies {
+				select {
+				case answers <- b:
+				default:
+				}
+			}
+			for _, text := range copies {
 				s.publish(Event{Kind: EventPaneClipboard, Pane: rt.id, Data: text})
 			}
 			s.publish(Event{Kind: EventPaneOutput, Pane: rt.id})

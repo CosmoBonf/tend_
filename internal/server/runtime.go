@@ -74,8 +74,11 @@ type paneRuntime struct {
 	// clipboard holds copies the program asked for that have not been passed
 	// on yet.
 	clipboard [][]byte
-	closing   bool
-	exitErr   string
+	// replies holds what the terminal answers the program — the cursor's
+	// position, the device's attributes — not yet written back to it.
+	replies [][]byte
+	closing bool
+	exitErr string
 
 	// parked is how the reader says it has stopped for a handoff, verdict is
 	// how it hears whether to carry on, and gone closes when the reader has
@@ -122,6 +125,14 @@ func newPaneRuntime(
 	rt.screen.OnClipboard = func(text []byte) {
 		rt.clipboard = append(rt.clipboard, append([]byte(nil), text...))
 	}
+	// And for an answer to a query: copied, since the screen reuses its
+	// buffer, and written to the terminal by the reader after the lock is
+	// let go. Nothing answered at all once, and a program that asks where
+	// the cursor is and reads until it hears — gh's prompts, through survey —
+	// waited for ever: `gh auth login` hung at its first yes/no question.
+	rt.screen.Reply = func(b []byte) {
+		rt.replies = append(rt.replies, append([]byte(nil), b...))
+	}
 	return rt
 }
 
@@ -157,15 +168,18 @@ func (rt *paneRuntime) drainVerdict() {
 }
 
 // write feeds terminal output to the screen, and returns any clipboard writes
-// the output contained.
-func (rt *paneRuntime) write(b []byte) [][]byte {
+// the output contained and the answers it asked for. Only the reader sends
+// the answers on: output replayed into a new screen — a pane's history, a
+// handoff's resume — asked its questions of a terminal long gone, and the
+// program running now did not ask them.
+func (rt *paneRuntime) write(b []byte) (copies, replies [][]byte) {
 	rt.mu.Lock()
 	defer rt.mu.Unlock()
 	_, _ = rt.screen.Write(b)
 	rt.dirty = true
-	copies := rt.clipboard
-	rt.clipboard = nil
-	return copies
+	copies, replies = rt.clipboard, rt.replies
+	rt.clipboard, rt.replies = nil, nil
+	return copies, replies
 }
 
 // settleLocked asks the arbiter what the pane should be shown as, and reports

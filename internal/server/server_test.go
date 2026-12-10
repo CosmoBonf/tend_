@@ -793,3 +793,17 @@ func TestANewTabOpensWhereThePaneItCameFromIsWorking(t *testing.T) {
 		return err == nil && c.Cwd == elsewhere
 	})
 }
+
+// TestAProgramThatAsksWhereTheCursorIsHearsTheAnswer: a program that sends a
+// cursor position request (CSI 6n) gets the report back on its input, as from
+// any terminal. If it regresses, a program that reads until it hears waits
+// for ever: `gh auth login` hung at its first yes/no question, its prompt
+// library asking where the cursor was before reading the answer.
+func TestAProgramThatAsksWhereTheCursorIsHearsTheAnswer(t *testing.T) {
+	s := newServer(t)
+	_, pane := openTab(t, s, `stty raw -echo; printf 'go\033[6n'; r=$(dd bs=1 count=6 2>/dev/null); stty sane; printf '\r\nanswer:%s' "$(printf %s "$r" | tr -d '\033')"; sleep 5`)
+	waitFor(t, "the program to hear where its cursor is", func() bool {
+		text, err := s.ScreenText(pane)
+		return err == nil && strings.Contains(text, "answer:[1;3R")
+	})
+}
