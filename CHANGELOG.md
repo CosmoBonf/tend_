@@ -6,6 +6,7 @@ release's notes on GitHub and what "what's new" shows inside tend.
 ## Unreleased
 
 #### Fixed
+- **The list of ssh connections scrolls.** With more connections than fit, the wheel and the scrollbar did nothing and the last ones could not be reached.
 - **A divider goes where you drag it.** Taking the line between two panes by the border of the right or the lower one moved it the opposite way.
 - **The log opens twelve lines tall, as meant.** It opened taller than half of the pane it was under.
 - **tend's browser works on a Mac.** The toolbar's Browser (`ctrl+b B`) looked for Chrome, Chromium or Edge only by command name, which a Mac does not have, so it opened your usual browser without tend's extension and picking elements for an agent (`Alt+Shift+T`) did nothing. It now finds them in Applications, and opens with the extension.

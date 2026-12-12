@@ -54,8 +54,8 @@ func (t *tui) revealSidebarLocked() {
 	spaces, agents := ui.SidebarRegions(frame, t.rows)
 
 	if at := ui.SidebarActiveRow(frame.Spaces); at >= 0 {
-		if next := ui.SidebarRevealScroll(frame.Spaces, spaces.Rows, at); next != t.spacesScroll {
-			t.spacesScroll = next
+		if next := ui.SidebarRevealScroll(frame.Spaces, spaces.Rows, at); next != *t.topScrollLocked() {
+			*t.topScrollLocked() = next
 			t.dirty = true
 		}
 	}

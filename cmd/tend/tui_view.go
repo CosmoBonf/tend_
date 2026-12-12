@@ -572,7 +572,8 @@ func (t *tui) scrollSidebar(x, y, delta int) bool {
 
 	switch ui.SidebarPlaceAt(frame, x, y, t.rows) {
 	case ui.SidebarSpacesList:
-		t.spacesScroll = clampScroll(t.spacesScroll+delta, frame.Spaces, spaces.Rows)
+		scroll := t.topScrollLocked()
+		*scroll = clampScroll(*scroll+delta, frame.Spaces, spaces.Rows)
 	case ui.SidebarAgentsList:
 		t.agentsScroll = clampScroll(t.agentsScroll+delta, frame.Agents, agents.Rows)
 	case ui.SidebarDivider:
@@ -631,7 +632,7 @@ func (t *tui) dragSidebarScrollbar(y int) bool {
 // setListScrollLocked scrolls one list, and marks the screen stale if that
 // moved it.
 func (t *tui) setListScrollLocked(list ui.SidebarPlace, at int) {
-	scroll := &t.spacesScroll
+	scroll := t.topScrollLocked()
 	if list == ui.SidebarAgentsList {
 		scroll = &t.agentsScroll
 	}

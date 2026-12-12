@@ -373,3 +373,54 @@ func attachAgain(t *testing.T, cols, rows int) *attached {
 	t.Cleanup(func() { _ = p.Close() })
 	return a
 }
+
+// TestTheConnectionsScroll: with more connections than the list has room
+// for, the wheel goes down to the last and back, a click lands on the one
+// drawn there, and the spaces are left where they were, in both layouts. If
+// it regresses, the connections at the end can be neither seen nor opened.
+func TestTheConnectionsScroll(t *testing.T) {
+	for name, start := range map[string]func(*testing.T) *attached{
+		"classic": func(t *testing.T) *attached { return startSession(t, 140, 30) },
+		"ide":     func(t *testing.T) *attached { return ideSession(t, "") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			store := filepath.Join(t.TempDir(), "ssh.toml")
+			var s sshconn.Store
+			for i := 10; i < 60; i++ {
+				s.Put(sshconn.Connection{Name: "box" + itoa(i), Host: "box.example"})
+			}
+			if err := sshconn.Save(store, s); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv(sshconn.PathEnv, store)
+
+			a := start(t)
+			a.waitForScreen(t, "a pane", func(s string) bool { return strings.Contains(s, "┌") })
+			press := func(label string) {
+				y := a.lineContaining(t, label)
+				a.clickAt(t, columnOfString(a.lines()[y-1], label)+2, y)
+			}
+			press("⇄ ssh")
+			has := func(want string) func(string) bool {
+				return func(string) bool { return strings.Contains(a.sidebarText(), want) }
+			}
+			a.waitForScreen(t, "the connections", has("box10"))
+			row := a.lineContaining(t, "box10")
+			for range 30 {
+				a.wheelAt(t, 5, row, false)
+			}
+			a.waitForScreen(t, "the last connection", has("box59"))
+			a.clickAt(t, 7, a.lineContaining(t, "box59"))
+			a.waitForScreen(t, "the last one picked", has("› ○ box59"))
+
+			press("⇄ dev")
+			a.waitForScreen(t, "the spaces, from their top", has("· main"))
+			press("⇄ ssh")
+			a.waitForScreen(t, "the connections where they were", has("box59"))
+			for range 30 {
+				a.wheelAt(t, 5, row, true)
+			}
+			a.waitForScreen(t, "the first connection again", has("box10"))
+		})
+	}
+}

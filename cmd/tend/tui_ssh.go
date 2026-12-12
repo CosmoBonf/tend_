@@ -34,7 +34,10 @@ const sshGroup = "ssh"
 // sshState is the SSH list's client state.
 type sshState struct {
 	// list is the top list showing the connections rather than the spaces.
-	list   bool
+	list bool
+	// scroll is how far the connections are scrolled: their own place, so
+	// going to the spaces and back finds each list where it was left.
+	scroll int
 	folded map[string]bool
 	store  sshconn.Store
 	loaded bool
@@ -220,7 +223,19 @@ func (t *tui) sshSectionLocked() ui.SidebarSection {
 			Switch:         t.listSwitchLocked(),
 			SwitchAction:   ui.ActionSwitchList,
 		}},
+		// Left out, the wheel and the scrollbar moved a number nothing was
+		// drawn by, and a list longer than its room stayed at its top.
+		Scroll: t.ssh.scroll,
 	}
+}
+
+// topScrollLocked is how far the top list is scrolled, the spaces or the
+// connections, whichever it shows.
+func (t *tui) topScrollLocked() *int {
+	if t.ssh.list {
+		return &t.ssh.scroll
+	}
+	return &t.spacesScroll
 }
 
 // switchList turns the top list between the spaces and the connections.
