@@ -28,12 +28,20 @@ type SessionOpener struct {
 	// Choose names the editor at each open when Editor is empty, so one
 	// chosen on the settings screen is used by a panel already open.
 	Choose func() string
+	// Code says whether files go to the tab's code pane (code.go) rather
+	// than to tabs of their own. Nil is no.
+	Code func() bool
 
 	opened map[string]string
 	seq    atomic.Uint64
 	// preview is the pane showing previews, reused for the next one, and
 	// previewTab the tab it is the whole of.
 	preview, previewTab string
+	// agentAt is when an agent beside this pane was last seen working, and
+	// codeShown whether there was a code pane, so that one gone is one
+	// closed.
+	agentAt   time.Time
+	codeShown bool
 }
 
 // callTimeout bounds one call: a session that does not answer should not
@@ -84,6 +92,9 @@ func (o *SessionOpener) call(method string, params any) (map[string]any, error) 
 func (o *SessionOpener) Open(path string, line int) error {
 	if o.Socket == "" || o.Pane == "" {
 		return errors.New("nowhere to open files: not running in a tend pane")
+	}
+	if o.CodeOn() {
+		return o.chooseCode(path, line, filepath.Dir(path), true)
 	}
 	if pane, ok := o.opened[path]; ok {
 		if _, err := o.call("pane.focus", map[string]any{"pane_id": pane}); err == nil {
@@ -158,33 +169,17 @@ func editorAt(editor string, line int) string {
 // Siblings lists the other panes of this pane's tab and where their
 // programs are, from pane.list.
 func (o *SessionOpener) Siblings() ([]Sibling, error) {
-	if o.Socket == "" || o.Pane == "" {
-		return nil, errors.New("not running in a tend pane")
-	}
-	res, err := o.call("pane.list", map[string]any{})
+	panes, err := o.tabPanes()
 	if err != nil {
 		return nil, err
 	}
-	panes, _ := res["panes"].([]any)
-	tab := ""
-	for _, raw := range panes {
-		if p, _ := raw.(map[string]any); p["pane_id"] == o.Pane {
-			tab, _ = p["tab_id"].(string)
-		}
-	}
-	if tab == "" {
-		return nil, errors.New("this pane is in no tab the session lists")
-	}
 	var out []Sibling
-	for _, raw := range panes {
-		p, _ := raw.(map[string]any)
-		id, _ := p["pane_id"].(string)
-		if id == o.Pane || p["tab_id"] != tab {
-			continue
+	for _, p := range panes {
+		// The code, the terminal and the log are beside the work, not it: an
+		// editor is in its file's folder, and a log's pane in none of them.
+		if !p.furniture() {
+			out = append(out, Sibling{Pane: p.id, Cwd: p.cwd, Focused: p.focused})
 		}
-		cwd, _ := p["foreground_cwd"].(string)
-		focused, _ := p["focused"].(bool)
-		out = append(out, Sibling{Pane: id, Cwd: cwd, Focused: focused})
 	}
 	return out, nil
 }
@@ -202,6 +197,9 @@ func (o *SessionOpener) Siblings() ([]Sibling, error) {
 func (o *SessionOpener) Preview(path string, line int, dir string) error {
 	if o.Socket == "" || o.Pane == "" {
 		return errors.New("nowhere to preview: not running in a tend pane")
+	}
+	if o.CodeOn() {
+		return o.chooseCode(path, line, dir, false)
 	}
 	name := filepath.Base(path)
 	if o.preview != "" {

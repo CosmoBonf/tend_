@@ -138,10 +138,15 @@ func parseEscape(data []byte) (n int, ev any, complete bool) {
 			return 0, nil, false
 		}
 		payload := string(data[2:end])
-		if rest, ok := strings.CutPrefix(payload, "tend-view;"); ok {
+		rest, view := strings.CutPrefix(payload, "tend-view;")
+		edit := false
+		if !view {
+			rest, edit = strings.CutPrefix(payload, "tend-edit;")
+		}
+		if view || edit {
 			if line, path, ok := strings.Cut(rest, ";"); ok {
 				n, _ := strconv.Atoi(line)
-				return end + size, Retarget{Path: path, Line: n}, true
+				return end + size, Retarget{Path: path, Line: n, Edit: edit}, true
 			}
 		}
 		return end + size, nil, true

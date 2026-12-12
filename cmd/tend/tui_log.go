@@ -1,8 +1,7 @@
 package main
 
 import (
-	"strings"
-
+	"github.com/auth-com-br/tend/internal/explorer"
 	"github.com/auth-com-br/tend/internal/proto"
 )
 
@@ -15,7 +14,7 @@ import (
 
 // logTitle is the name the log pane goes by, which is how the button finds
 // the one it opened.
-const logTitle = "log"
+const logTitle = explorer.LogTitle
 
 // logRows is how tall the pane opens: enough to see a test run go by, not
 // so much that the agent above loses its screen.
@@ -29,9 +28,7 @@ var logCommand = []string{"/bin/sh", "-c", `f="$HOME/tend-dev.log"; touch "$f"; 
 // isLogTitle is whether a pane is a log pane by its title: the button's,
 // or one opened by hand before the button, which the owner's tab had as
 // "claude · log" — not seeing it, the button offered to open a second.
-func isLogTitle(title string) bool {
-	return title == logTitle || strings.HasSuffix(title, "· "+logTitle)
-}
+func isLogTitle(title string) bool { return explorer.IsLogTitle(title) }
 
 // logPanesLocked is every log pane in the tab shown: the one the button
 // opened, known by number since its title is only the name it started
@@ -121,11 +118,11 @@ func (t *tui) toggleLog() error {
 	}
 	t.logPanes[t.tab] = created
 	t.mu.Unlock()
-	// A split halves the pane; the log takes logRows of it, by moving its
-	// top edge down as a drag on the divider would.
+	// A split halves the pane; the log takes logRows of it, by giving back
+	// the rest at its top edge. The sign was wrong, and it took more.
 	if half := rows / 2; half > logRows {
 		area := t.adjustArea()
-		_ = t.client.AdjustSplit(created, "up", half-logRows, area.Cols, area.Rows)
+		_ = t.client.AdjustSplit(created, "up", logRows-half, area.Cols, area.Rows)
 	}
 	if focus != 0 {
 		t.focusPane(focus)

@@ -5,9 +5,11 @@ package main
 import (
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/auth-com-br/tend/internal/config"
 	"github.com/auth-com-br/tend/internal/proto"
@@ -69,8 +71,22 @@ func TestTheIDELayoutHasTheFilesOverTheSpaces(t *testing.T) {
 		t.Errorf("the shell should fill the room beside the sidebar:\n%s", a.text())
 	}
 
-	row := a.lineContaining(t, "▸ src")
-	a.clickAt(t, columnOfString(a.lines()[row-1], "▸ src")+2, row)
+	// The client draws the panel a moment before the session tells it that
+	// the panel takes the mouse, and a click in between selects text
+	// instead. Nobody is that quick; under load this test was, once.
+	for range 5 {
+		row := a.lineContaining(t, "▸ src")
+		a.clickAt(t, columnOfString(a.lines()[row-1], "▸ src")+2, row)
+		for range 20 {
+			if strings.Contains(a.text(), "changed.go") {
+				break
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		if strings.Contains(a.text(), "changed.go") {
+			break
+		}
+	}
 	a.waitForScreen(t, "src opened by a click", func(s string) bool { return strings.Contains(s, "changed.go") })
 
 	// The sidebar hidden takes the files with it, and prefix+f brings both
@@ -159,6 +175,50 @@ func TestAgentsAreUnderTheirSpaceInTheIDELayout(t *testing.T) {
 	}
 }
 
+// realIDE is the ide layout in a real session: the server a client starts,
+// its automation socket and the panel it runs. It returns the client and a
+// way to run this build's tend against the session.
+func realIDE(t *testing.T, name, settings string, env ...string) (*attached, func(args ...string) string) {
+	t.Helper()
+	// A test run inside a tend pane must not reach that pane's session.
+	for _, v := range []string{"TEND_SOCKET_PATH", "TEND_PANE_ID", "TEND_BIN_PATH", "TEND_ENV"} {
+		t.Setenv(v, "")
+		os.Unsetenv(v)
+	}
+	runtimeDir, err := os.MkdirTemp("", "ti")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(runtimeDir) })
+	t.Setenv("TEND_RUNTIME_DIR", runtimeDir)
+	cfg := filepath.Join(t.TempDir(), "config.toml")
+	if err := os.WriteFile(cfg, []byte("[ui]\nlayout = \"ide\"\n"+settings), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	bin := buildBinary(t)
+	full := append(append(os.Environ(), "TEND_RUNTIME_DIR="+runtimeDir, "SHELL=/bin/sh", "TEND_CONFIG="+cfg), env...)
+	p, err := pty.Start(bin, []string{"attach", "-s", name}, pty.Options{Size: pty.Size{Cols: 160, Rows: 45}, Env: full})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &attached{pty: p, screen: vt.NewScreen(160, 45, 100)}
+	go func() { _, _ = io.Copy(a, p) }()
+	t.Cleanup(func() {
+		_ = p.Close()
+		stopSession(t, name)
+	})
+	return a, func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command(bin, args...)
+		cmd.Env = full
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("tend %v: %v\n%s", args, err, out)
+		}
+		return string(out)
+	}
+}
+
 // TestAClickOnASpaceShowsItsFiles is the ide layout in a real session, the
 // server a client starts and the panel it runs: two spaces in two projects,
 // and a click on either in the list puts its files over the list. If it
@@ -172,29 +232,7 @@ func TestAClickOnASpaceShowsItsFiles(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	runtimeDir, err := os.MkdirTemp("", "ti")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(runtimeDir) })
-	t.Setenv("TEND_RUNTIME_DIR", runtimeDir)
-	cfg := filepath.Join(t.TempDir(), "config.toml")
-	if err := os.WriteFile(cfg, []byte("[ui]\nlayout = \"ide\"\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	p, err := pty.Start(buildBinary(t), []string{"attach", "-s", "ide"}, pty.Options{
-		Size: pty.Size{Cols: 120, Rows: 40},
-		Env:  append(os.Environ(), "TEND_RUNTIME_DIR="+runtimeDir, "SHELL=/bin/sh", "TEND_CONFIG="+cfg),
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	a := &attached{pty: p, screen: vt.NewScreen(120, 40, 100)}
-	go func() { _, _ = io.Copy(a, p) }()
-	t.Cleanup(func() {
-		_ = p.Close()
-		stopSession(t, "ide")
-	})
+	a, _ := realIDE(t, "ide", "")
 	// The files open by themselves, in their place, and follow the shell.
 	a.waitForScreen(t, "the files over the spaces", panelAside)
 	a.sendUntil(t, "cd "+one+" && echo in-one\n", "the first project", func(s string) bool { return strings.Contains(s, "│in-one") })
@@ -215,4 +253,224 @@ func TestAClickOnASpaceShowsItsFiles(t *testing.T) {
 	a.waitForScreen(t, "the second space's files", func(s string) bool {
 		return panelAside(s) && strings.Contains(s, "  only-in-two.txt") && !strings.Contains(s, "only-in-one")
 	})
+}
+
+// columnIn is the column a string starts at on the first line that has it,
+// or -1.
+func columnIn(s, want string) int {
+	for _, line := range strings.Split(s, "\n") {
+		if strings.Contains(line, want) {
+			return columnOfString(line, want)
+		}
+	}
+	return -1
+}
+
+// TestTheCodeIsBetweenTheFilesAndTheAgent is the second step of the ide
+// layout in a real session: a file clicked in the panel shows between the
+// panel and the agent, with the panel still there; the next one takes its
+// place; what the agent beside it changes shows by itself, at the change;
+// and while a file is being edited, nothing takes its place. If it
+// regresses, files are back in tabs of their own, the agent's work has to be
+// looked for, or an editor is typed into by the panel.
+func TestTheCodeIsBetweenTheFilesAndTheAgent(t *testing.T) {
+	project := gitProject(t)
+	var long strings.Builder
+	for i := 1; i <= 200; i++ {
+		long.WriteString("line " + itoa(i) + "\n")
+	}
+	target := filepath.Join(project, "long.txt")
+	if err := os.WriteFile(target, []byte(long.String()), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"add", "long.txt"}, {"-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "long"}} {
+		if out, err := exec.Command("git", append([]string{"-C", project}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	editor := filepath.Join(t.TempDir(), "ed")
+	if err := os.WriteFile(editor, []byte("#!/bin/sh\necho EDITOR-OPEN\nread x\necho \"typed:$x\" >> "+filepath.Join(project, "typed")+"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	a, tend := realIDE(t, "code", "[files]\neditor = \""+editor+"\"\n")
+	a.waitForScreen(t, "the files over the spaces", panelAside)
+	a.sendUntil(t, "cd "+project+" && echo in-project\n", "the shell in the project", func(s string) bool { return strings.Contains(s, "│in-project") })
+	a.waitForScreen(t, "the project's files", func(s string) bool { return strings.Contains(s, "  kept.txt") })
+
+	a.clickAt(t, 8, a.lineContaining(t, "  kept.txt"))
+	between := func(s, file string) bool {
+		code, shell := columnIn(s, "code · "+file), columnIn(s, "in-project")
+		return panelAside(s) && code > 30 && code < 50 && shell > code+30
+	}
+	a.waitForScreen(t, "the file between the panel and the shell", func(s string) bool {
+		return between(s, "kept.txt") && strings.Contains(s, "1 one")
+	})
+	a.clickAt(t, 8, a.lineContaining(t, "  brandnew.md"))
+	a.waitForScreen(t, "the next file in its place", func(s string) bool {
+		return between(s, "brandnew.md") && !strings.Contains(s, "code · kept.txt") && strings.Count(s, "✎ edit") == 1
+	})
+
+	// An agent at work in the shell's pane changes a line far down.
+	working := func() {
+		tend("api", "-s", "code", "pane.report_agent", `{"pane_id":"p_1","source":"test","agent":"claude","state":"working"}`)
+	}
+	change := func(old, new string) {
+		t.Helper()
+		data, err := os.ReadFile(target)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(target, []byte(strings.Replace(string(data), old+"\n", new+"\n", 1)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	working()
+	change("line 150", "the agent wrote this")
+	a.waitForScreen(t, "the agent's change, by itself", func(s string) bool {
+		return between(s, "long.txt") && strings.Contains(s, "150▎the agent wrote this") && strings.Contains(s, "149 line 149")
+	})
+	change("line 20", "and then this")
+	a.waitForScreen(t, "the newer change, not the first in the file", func(s string) bool {
+		return strings.Contains(s, "20▎and then this") && !strings.Contains(s, "the agent wrote this")
+	})
+
+	// The line between the code and the agent, taken by the agent's border,
+	// goes with the pointer.
+	edge := columnIn(a.text(), "┌ 1 ")
+	if edge < 0 {
+		t.Fatalf("no agent's pane:\n%s", a.text())
+	}
+	a.send(t, "\x1b[<0;"+itoa(edge+1)+";20M\x1b[<32;"+itoa(edge+11)+";20M\x1b[<0;"+itoa(edge+11)+";20m")
+	a.waitForScreen(t, "the code ten columns wider", func(s string) bool {
+		at := columnIn(s, "┌ 1 ")
+		// And drawn again at that width by the program in it, whose button
+		// is clicked next: until then it is where it was.
+		return at >= edge+9 && at <= edge+11 && strings.Contains(s, "✎ edit ││")
+	})
+
+	// Edited: the button opens the editor in the same place, and neither the
+	// agent nor a click takes it away.
+	row := a.lineContaining(t, "✎ edit")
+	a.clickAt(t, columnOfString(a.lines()[row-1], "✎ edit")+2, row)
+	a.waitForScreen(t, "the editor", func(s string) bool {
+		return strings.Contains(s, "EDITOR-OPEN") && strings.Contains(s, "code ✎ · long.txt")
+	})
+	working()
+	if err := os.WriteFile(filepath.Join(project, "kept.txt"), []byte("changed by the agent\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a.waitForScreen(t, "the change said", func(s string) bool { return strings.Contains(s, "changed, not opened") })
+	a.clickAt(t, 8, a.lineContaining(t, "  brandnew.md"))
+	a.waitForScreen(t, "the click refused", func(s string) bool { return strings.Contains(s, "a file is open") })
+	if !strings.Contains(a.text(), "EDITOR-OPEN") {
+		t.Fatalf("the editor was taken away:\n%s", a.text())
+	}
+	a.clickAt(t, 60, 20)
+	a.send(t, "mine\n")
+	a.waitForScreen(t, "the file again after the editor", func(s string) bool {
+		return strings.Contains(s, "✎ edit") && !strings.Contains(s, "code ✎")
+	})
+	if got, _ := os.ReadFile(filepath.Join(project, "typed")); string(got) != "typed:mine\n" {
+		t.Errorf("the editor was typed %q, want only what the user typed", got)
+	}
+}
+
+// TestTheTerminalAndTheLogShareTheBottom is the third step: the status bar's
+// button opens a terminal under the code, the one beside it turns it into
+// the log and back, and hiding it leaves what runs in it running. If it
+// regresses, the terminal is somewhere else, or a server started in it dies
+// when the log is looked at.
+func TestTheTerminalAndTheLogShareTheBottom(t *testing.T) {
+	project := gitProject(t)
+	home := t.TempDir()
+	if err := os.WriteFile(filepath.Join(home, "tend-dev.log"), []byte("ok  all green\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a, _ := realIDE(t, "bottom", "", "HOME="+home)
+	a.waitForScreen(t, "the files over the spaces", panelAside)
+	a.sendUntil(t, "cd "+project+" && echo in-project\n", "the shell in the project", func(s string) bool { return strings.Contains(s, "│in-project") })
+	a.waitForScreen(t, "the project's files", func(s string) bool { return strings.Contains(s, "  kept.txt") })
+	a.clickAt(t, 8, a.lineContaining(t, "  kept.txt"))
+	a.waitForScreen(t, "the code", func(s string) bool { return strings.Contains(s, "code · kept.txt") })
+
+	bar := func() string { return a.lines()[len(a.lines())-1] }
+	press := func(label string) {
+		t.Helper()
+		a.waitForScreen(t, label+" on the bar", func(string) bool { return strings.Contains(bar(), label) })
+		a.clickAt(t, columnOfString(bar(), label)+2, len(a.lines()))
+	}
+	row := func(s, want string) int {
+		for i, line := range strings.Split(s, "\n") {
+			if strings.Contains(line, want) {
+				return i
+			}
+		}
+		return -1
+	}
+	press("▴ terminal")
+	a.waitForScreen(t, "a terminal under the code, beside the shell", func(s string) bool {
+		at := row(s, " terminal ─")
+		return at > 25 && at < 40 && columnIn(s, " terminal ─") == columnIn(s, " code ·") && strings.Contains(bar(), "▾ terminal")
+	})
+	// It has the keyboard, and is in the project.
+	a.sendUntil(t, "X=kept-alive; ls\n", "the terminal typed in", func(s string) bool {
+		return strings.Contains(s, "brandnew.md\tkept.txt") || strings.Count(s, "kept.txt") > 2
+	})
+
+	press("⇄ log")
+	a.waitForScreen(t, "the log in its place", func(s string) bool {
+		return strings.Contains(s, "ok  all green") && !strings.Contains(s, " terminal ─") && row(s, " log ─") > 25 && strings.Contains(bar(), "⇄ terminal")
+	})
+	press("⇄ terminal")
+	a.waitForScreen(t, "the terminal back", func(s string) bool {
+		return strings.Contains(s, " terminal ─") && !strings.Contains(s, "ok  all green")
+	})
+	press("▾ terminal")
+	a.waitForScreen(t, "neither", func(s string) bool {
+		return !strings.Contains(s, " terminal ─") && !strings.Contains(s, " log ─") && strings.Contains(bar(), "▴ terminal")
+	})
+	// By the keyboard, and the same shell as before.
+	a.send(t, "\x02`")
+	a.waitForScreen(t, "the terminal again", func(s string) bool { return strings.Contains(s, " terminal ─") })
+	a.sendUntil(t, "echo still-$X\n", "the shell that was hidden", func(s string) bool { return strings.Contains(s, "still-kept-alive") })
+}
+
+// TestAHiddenPanesRoomGoesToItsNeighbours: whichever way a tab was split,
+// the panes left still cover it exactly. If it regresses, hiding the
+// terminal leaves a hole or puts one pane over another.
+func TestAHiddenPanesRoomGoesToItsNeighbours(t *testing.T) {
+	r := func(id uint64, x, y, c, h int) proto.PaneRect {
+		return proto.PaneRect{Pane: id, X: x, Y: y, Cols: c, Rows: h}
+	}
+	for name, panes := range map[string][]proto.PaneRect{
+		"under the code":         {r(1, 0, 0, 50, 30), r(9, 0, 30, 50, 10), r(3, 50, 0, 50, 40)},
+		"beside the log":         {r(1, 0, 0, 50, 30), r(9, 0, 30, 25, 10), r(2, 25, 30, 25, 10), r(3, 50, 0, 50, 40)},
+		"after the log":          {r(1, 0, 0, 50, 30), r(2, 0, 30, 25, 10), r(9, 25, 30, 25, 10), r(3, 50, 0, 50, 40)},
+		"the code was closed":    {r(9, 0, 0, 50, 40), r(3, 50, 0, 50, 40)},
+		"beside two":             {r(9, 0, 0, 50, 40), r(3, 50, 0, 50, 15), r(4, 50, 15, 50, 25)},
+		"under two side by side": {r(1, 0, 0, 30, 30), r(2, 30, 0, 70, 30), r(9, 0, 30, 100, 10)},
+	} {
+		got := absorb(panes, 9)
+		cells := map[[2]int]int{}
+		for _, p := range got {
+			if p.Pane == 9 {
+				t.Errorf("%s: the hidden pane is still there", name)
+			}
+			for y := p.Y; y < p.Y+p.Rows; y++ {
+				for x := p.X; x < p.X+p.Cols; x++ {
+					cells[[2]int{x, y}]++
+				}
+			}
+		}
+		for y := range 40 {
+			for x := range 100 {
+				if cells[[2]int{x, y}] != 1 {
+					t.Fatalf("%s: cell %d,%d is covered %d times: %v", name, x, y, cells[[2]int{x, y}], got)
+				}
+			}
+		}
+	}
+	if alone := []proto.PaneRect{r(9, 0, 0, 100, 40)}; len(absorb(alone, 9)) != 1 {
+		t.Error("the only pane of a tab was hidden")
+	}
 }

@@ -12,6 +12,7 @@ package explorer
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"sort"
@@ -68,7 +69,12 @@ type Previewer interface {
 // no preview tab to be had.
 func (m *Model) preview(title, path string, line int) {
 	if pv, ok := m.opener.(Previewer); ok && m.opener != nil {
-		if err := pv.Preview(path, line, m.tree.Root); err == nil {
+		err := pv.Preview(path, line, m.tree.Root)
+		if errors.Is(err, ErrEditing) {
+			m.fail(err)
+			return
+		}
+		if err == nil {
 			return
 		}
 	}
@@ -104,6 +110,8 @@ type Model struct {
 	// what the panel made of it last time.
 	neighbours Neighbours
 	follow     follower
+	// watched is the changed files as last seen, by repository (code.go).
+	watched map[string]*changeWatch
 
 	settings      Settings
 	configured    bool
@@ -224,6 +232,7 @@ func (m *Model) Tick() {
 		m.Follow()
 	}
 	m.Refresh()
+	m.watchChanges()
 }
 
 // Warn shows a problem in the panel's footer.
@@ -781,6 +790,13 @@ func (m *Model) showDiff(row changeRow) {
 		diff:  true,
 	}
 	m.mode = modeViewer
+	if c, ok := m.opener.(Coder); ok && c.CodeOn() && path != "" {
+		// The file beside its diff, at the change: the panel is narrow.
+		line := newHunk(nil, m.git.hunks(row.change.Path)[row.change.Path])
+		if pv, ok := m.opener.(Previewer); ok {
+			m.fail(pv.Preview(path, line, m.tree.Root))
+		}
+	}
 }
 
 func (m *Model) viewerKey(k Key) {

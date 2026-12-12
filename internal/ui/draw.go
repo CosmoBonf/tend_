@@ -460,6 +460,10 @@ type Frame struct {
 	LogOpen bool
 	// LogButton draws that button at all.
 	LogButton bool
+	// BottomToggle and BottomTurn are the ide layout's two buttons, in the
+	// log button's place: what "▴ terminal" says now, and "⇄ log" left of
+	// it, which turns the bottom pane into the other. Empty for the log's.
+	BottomToggle, BottomTurn string
 	// Remote is the ssh target another machine reaches the session by —
 	// "cf@10.8.0.2" — drawn as "⇄ cf@10.8.0.2" left of the log button,
 	// which a click copies the command for (StatusRemoteAt). Empty draws
@@ -1135,10 +1139,29 @@ func statusLogZone(f Frame, cols int) (from, to int, ok bool) {
 }
 
 func statusLogLabel(f Frame) string {
+	if f.BottomToggle != "" {
+		return " " + f.BottomToggle + " "
+	}
 	if f.LogOpen {
 		return " ▾ log "
 	}
 	return " ▴ log "
+}
+
+// statusTurnZone is where the button that turns the bottom pane into the
+// other is: left of the one that opens and hides it.
+func statusTurnZone(f Frame, cols int) (from, to int, ok bool) {
+	right, _, ok := statusLogZone(f, cols)
+	if !ok || f.BottomTurn == "" {
+		return 0, 0, false
+	}
+	return right - runewidth.StringWidth(" "+f.BottomTurn+" "), right, true
+}
+
+// StatusTurnAt reports whether a point is on that button.
+func StatusTurnAt(f Frame, cols, rows, x, y int) bool {
+	from, to, ok := statusTurnZone(f, cols)
+	return ok && y == rows-StatusRows && x >= from && x < to
 }
 
 // statusRemoteZone is where the remote shortcut is: left of the log
@@ -1152,6 +1175,9 @@ func statusRemoteZone(f Frame, cols int) (from, to int, ok bool) {
 	right, _, ok := statusLogZone(f, cols)
 	if !ok {
 		return 0, 0, false
+	}
+	if from, _, ok := statusTurnZone(f, cols); ok {
+		right = from
 	}
 	w := runewidth.StringWidth(statusRemoteLabel(f))
 	if w > right/3 {
@@ -1210,6 +1236,10 @@ func drawStatus(dst *vt.Grid, f Frame, theme Theme) {
 	}
 	if from, to, ok := statusLogZone(f, dst.Cols()); ok {
 		writeString(dst, from, y, statusLogLabel(f), theme.StatusKey, to)
+		limit = from
+	}
+	if from, to, ok := statusTurnZone(f, dst.Cols()); ok {
+		writeString(dst, from, y, " "+f.BottomTurn+" ", theme.StatusKey, to)
 		limit = from
 	}
 	if from, to, ok := statusRemoteZone(f, dst.Cols()); ok {

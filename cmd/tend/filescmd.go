@@ -64,6 +64,10 @@ func runFiles(args []string) error {
 		Editor: *editor,
 		Choose: server.Editor,
 	}
+	// Read with the settings below, so the layout chosen on the settings
+	// screen is used by a panel already open.
+	ide := false
+	opener.Code = func() bool { return ide }
 	m := explorer.New(dir, opener)
 	m.FollowPanes(opener)
 	// Leniently: this panel may be older than the tend that wrote the file,
@@ -74,6 +78,7 @@ func runFiles(args []string) error {
 	settings := func() explorer.Settings {
 		cfg, err := config.LoadLenient()
 		settingsErr = err
+		ide = cfg.IDELayout()
 		dock := "right"
 		if cfg.FilesOnLeft() {
 			dock = "left"

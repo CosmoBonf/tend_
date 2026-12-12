@@ -372,10 +372,18 @@ func (t *tui) handleMouse(ev ui.MouseEvent) error {
 		onAccounts := ui.StatusAccountsAt(frame, t.cols, t.rows, ev.X, ev.Y)
 		onLog := ui.StatusLogAt(frame, t.cols, t.rows, ev.X, ev.Y)
 		onRemote := ui.StatusRemoteAt(frame, t.cols, t.rows, ev.X, ev.Y)
+		onTurn := ui.StatusTurnAt(frame, t.cols, t.rows, ev.X, ev.Y)
+		ide := t.config.IDELayout()
 		t.mu.Unlock()
 		if onRemote {
 			t.copyRemoteCommand()
 			return nil
+		}
+		if onTurn {
+			return t.turnBottom()
+		}
+		if onLog && ide {
+			return t.toggleBottom()
 		}
 		if onLog {
 			return t.toggleLog()
@@ -523,6 +531,14 @@ func (t *tui) dragDivider(ev ui.MouseEvent) error {
 	t.mu.Lock()
 	t.dragAt = now
 	t.mu.Unlock()
+
+	// The session counts an edge's cells outwards, as growing the pane; the
+	// pointer's are rightwards and down. They are opposite on the left and
+	// the top, where a divider taken by the far pane's border — which is
+	// half of what looks like one line — used to run away from the pointer.
+	if side == "left" || side == "up" {
+		delta = -delta
+	}
 
 	area := t.adjustArea()
 	if err := t.client.AdjustSplit(pane, side, delta, area.Cols, area.Rows); err != nil {

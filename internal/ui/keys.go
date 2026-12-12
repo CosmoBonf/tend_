@@ -87,6 +87,9 @@ const (
 	// CommandFiles opens the file explorer docked on the left of the tab, goes
 	// to it when it is open, and closes it when it is where the focus is.
 	CommandFiles
+	// CommandTerminal opens and hides the terminal at the bottom of the ide
+	// layout, or the log in the classic one.
+	CommandTerminal
 	// CommandNavigator opens herdr's navigator: every space, tab and pane in
 	// a popup, searchable and filtered by state (herdr's goto, prefix+g).
 	CommandNavigator
@@ -217,6 +220,8 @@ func (c Command) String() string {
 		return "literal-prefix"
 	case CommandFiles:
 		return "files"
+	case CommandTerminal:
+		return "terminal"
 	case CommandNavigator:
 		return "navigator"
 	case CommandAgentManager:
@@ -264,6 +269,7 @@ var Keys = []struct {
 	{"[", CommandScroll, "copy mode"},
 	{"e", CommandEditScrollback, "history in the editor"},
 	{"f", CommandFiles, "files and git, docked left"},
+	{"`", CommandTerminal, "terminal at the bottom (ide), or the log"},
 	{"HJKL", CommandSwapRight, "swap pane"},
 	{"r", CommandResizeMode, "resize (hjkl, esc)"},
 	{"c", CommandNewTab, "new tab"},
@@ -382,6 +388,7 @@ func DefaultBindings() map[string]Command {
 		"g":         CommandNavigator, "w": CommandNavigate,
 		"e": CommandEditScrollback,
 		"f": CommandFiles,
+		"`": CommandTerminal,
 		"m": CommandMenu,
 		",": CommandRenameTab,
 		".": CommandRenameSpace,

@@ -267,6 +267,10 @@ type tui struct {
 	logToggling bool
 	// logPanes is the log pane the button opened in each tab.
 	logPanes map[uint64]uint64
+	// bottom is which of the terminal and the log each tab shows in the
+	// ide layout, or bottomHidden, where this client has chosen
+	// (tui_bottom.go).
+	bottom map[uint64]string
 	// toolbarHover is the tool under the pointer (tui_toolbar.go).
 	toolbarHover string
 	// folded names the groups shut in this client's sidebar. Which groups a
@@ -1195,7 +1199,7 @@ func (t *tui) buildFrame() ui.Frame {
 		Accounts:     t.accountsLabelLocked(t.config),
 		LogButton:    true,
 		Remote:       t.remoteTargetLocked(),
-		LogOpen:      len(t.logPanesLocked()) > 0,
+		LogOpen:      !t.config.IDELayout() && len(t.logPanesLocked()) > 0,
 		Navigator:    t.navigatorFrameLocked(),
 		Toast:        t.toastFrameLocked(),
 		LinkHover:    t.linkHover,
@@ -1207,6 +1211,9 @@ func (t *tui) buildFrame() ui.Frame {
 		Waiting:      t.waitingLocked(),
 		Zoomed:       t.zoom,
 		Offline:      t.offline,
+	}
+	if t.config.IDELayout() {
+		frame.BottomToggle, frame.BottomTurn = t.bottomButtonsLocked()
 	}
 	if t.prompt != promptNone {
 		frame.Prompt = t.promptLabelLocked()
@@ -1814,6 +1821,13 @@ func (t *tui) command(action ui.Action) error {
 
 	case ui.CommandFiles:
 		return t.toggleFiles()
+
+	case ui.CommandTerminal:
+		if !t.config.IDELayout() {
+			// The classic layout's bottom is the log.
+			return t.toggleLog()
+		}
+		return t.toggleBottom()
 
 	case ui.CommandEditScrollback:
 		if focus == 0 {

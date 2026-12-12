@@ -47,14 +47,14 @@ func (t *tui) tabLayout(tab uint64, area ui.Rect) (proto.TabLayoutResult, uint64
 				cols = max(cols+area.Cols-rest, area.Cols)
 				continue
 			}
-			return t.placeAside(layout, panel, cols, shift, area), panel, nil
+			return t.placeAside(tab, layout, panel, cols, shift, area), panel, nil
 		}
 	}
 	t.mu.Lock()
 	t.asideCols = 0
 	t.mu.Unlock()
 	layout, err := t.client.TabLayout(tab, area.Cols, area.Rows)
-	return layout, 0, err
+	return t.withoutHidden(tab, layout), 0, err
 }
 
 // withoutPanel is how many columns a layout leaves beside the panel, and
@@ -82,7 +82,7 @@ func withoutPanel(panes []proto.PaneRect, panel uint64, cols, rows int) (rest, s
 
 // placeAside moves the panel out of a layout and into the sidebar. With the
 // sidebar hidden, or too short for it, the panel is out of sight with it.
-func (t *tui) placeAside(layout proto.TabLayoutResult, panel uint64, cols, shift int, area ui.Rect) proto.TabLayoutResult {
+func (t *tui) placeAside(tab uint64, layout proto.TabLayoutResult, panel uint64, cols, shift int, area ui.Rect) proto.TabLayoutResult {
 	var out proto.TabLayoutResult
 	for _, r := range layout.Panes {
 		if r.Pane != panel {
@@ -90,6 +90,7 @@ func (t *tui) placeAside(layout proto.TabLayoutResult, panel uint64, cols, shift
 			out.Panes = append(out.Panes, r)
 		}
 	}
+	out = t.withoutHidden(tab, out)
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.asideCols = cols
@@ -109,6 +110,17 @@ func (t *tui) placeAside(layout proto.TabLayoutResult, panel uint64, cols, shift
 // filesOfTabLocked is the files panel's pane in a tab as the session has
 // it, drawn or not, or zero.
 func (t *tui) filesOfTabLocked(tab uint64) uint64 {
+	in := t.panesOfTabLocked(tab)
+	for _, p := range t.snap.Panes {
+		if in[p.ID] && p.Title == filesTitle {
+			return p.ID
+		}
+	}
+	return 0
+}
+
+// panesOfTabLocked is a tab's panes as the session has them.
+func (t *tui) panesOfTabLocked(tab uint64) map[uint64]bool {
 	in := map[uint64]bool{}
 	for _, w := range t.snap.Workspaces {
 		for _, tb := range w.Tabs {
@@ -119,12 +131,7 @@ func (t *tui) filesOfTabLocked(tab uint64) uint64 {
 			}
 		}
 	}
-	for _, p := range t.snap.Panes {
-		if in[p.ID] && p.Title == filesTitle {
-			return p.ID
-		}
-	}
-	return 0
+	return in
 }
 
 // filesOnRightLocked is the edge a new panel is docked on. The ide layout

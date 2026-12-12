@@ -34,10 +34,16 @@ func RetargetSequence(path string, line int) string {
 	return retargetPrefix + strconv.Itoa(line) + ";" + path + "\x07"
 }
 
-// Retarget is a preview told to show another file.
+// editSequence is RetargetSequence, with the editor opened on the file.
+func editSequence(path string, line int) string {
+	return "\x1b]tend-edit;" + strconv.Itoa(line) + ";" + path + "\x07"
+}
+
+// Retarget is a preview told to show another file, or to edit it.
 type Retarget struct {
 	Path string
 	Line int
+	Edit bool
 }
 
 // Preview is the viewer's state.
@@ -60,6 +66,7 @@ type Preview struct {
 	imgH     int
 
 	top, left int
+	unplaced  bool
 	wrap      bool
 	mark      int
 	cols      int
@@ -73,6 +80,11 @@ type Preview struct {
 	// editing is the o waiting for RunPreview to hand the terminal over.
 	editor  func() string
 	editing bool
+	// name, when set, makes this the code pane (code.go): it is told the
+	// file shown and whether it is being edited, and changed is the lines
+	// that differ from the last commit, marked in the margin.
+	name    func(path string, editing bool)
+	changed map[int]bool
 
 	// sel is a selection made with the mouse, and drawn the grid it is
 	// read from. The preview takes the mouse for the wheel, so tend hands
@@ -99,6 +111,15 @@ type previewSel struct {
 // closing it went back to the preview tab, one tab too many.
 func (p *Preview) EditInPlace(editor func() string) { p.editor = editor }
 
+// AsCode makes the preview the ide layout's code pane.
+func (p *Preview) AsCode(name func(path string, editing bool)) {
+	p.name = name
+	p.load(p.path, p.mark)
+}
+
+// Edit opens the editor on the file as soon as the preview runs, as o does.
+func (p *Preview) Edit() { p.editing = p.editor != nil && canEditInPlace }
+
 // NewPreview shows a file, with line (from one) in view and lit.
 func NewPreview(path string, line int, opener Opener) *Preview {
 	p := &Preview{opener: opener}
@@ -107,7 +128,7 @@ func NewPreview(path string, line int, opener Opener) *Preview {
 }
 
 func (p *Preview) load(path string, line int) {
-	*p = Preview{opener: p.opener, editor: p.editor, cols: p.cols, rows: p.rows, wrap: p.wrap, raw: p.raw, path: path, mark: line}
+	*p = Preview{opener: p.opener, editor: p.editor, name: p.name, cols: p.cols, rows: p.rows, wrap: p.wrap, raw: p.raw, path: path, mark: line}
 	info, err := os.Stat(path)
 	if err != nil {
 		p.err = err
@@ -145,6 +166,9 @@ func (p *Preview) load(path string, line int) {
 	if cut {
 		p.lines = append(p.lines, "… the rest is past 2 MB; o opens it in the editor")
 	}
+	if p.name != nil {
+		p.changed = changedLines(path)
+	}
 	l := langFor(path)
 	var st hlState
 	p.spans = make([][]span, len(p.lines))
@@ -153,6 +177,9 @@ func (p *Preview) load(path string, line int) {
 	}
 	if line > 0 {
 		p.top = max(line-1-max(p.rows-2, 1)/3, 0)
+		// The first file is read before the size is known, and its line
+		// was put at the very top, with nothing before it to read it by.
+		p.unplaced = p.rows == 0
 	}
 }
 
@@ -252,6 +279,8 @@ func (p *Preview) Mouse(ev Mouse) {
 	case ev.Wheel != 0:
 		p.sel = previewSel{}
 		p.scroll(3 * ev.Wheel)
+	case ev.Press && !ev.Drag && ev.Button == 0 && p.name != nil && ev.Y == 0 && ev.X >= p.cols-len([]rune(editButton)):
+		p.Key(Key{Name: "o"})
 	case ev.Press && !ev.Drag && ev.Button == 0:
 		p.message, p.copied = "", false
 		p.sel = previewSel{on: true, dragging: true, fromX: ev.X, fromY: ev.Y, toX: ev.X, toY: ev.Y}
@@ -359,6 +388,9 @@ func (p *Preview) Draw(g *vt.Grid) {
 	if p.cols < 4 || p.rows < 3 {
 		return
 	}
+	if p.unplaced {
+		p.top, p.unplaced = max(p.mark-1-p.body()/3, 0), false
+	}
 	dir, name := filepath.Split(p.path)
 	x := put(g, 1, 0, name, styleBold, p.cols)
 	put(g, x+1, 0, truncateLeft(strings.TrimSuffix(dir, "/"), p.cols-x-2), styleDim, p.cols)
@@ -370,6 +402,9 @@ func (p *Preview) Draw(g *vt.Grid) {
 		put(g, 1, 2, "binary file — o opens it elsewhere", styleDim, p.cols)
 	default:
 		p.drawLines(g)
+	}
+	if p.name != nil && !p.image && p.err == nil {
+		put(g, p.cols-len([]rune(editButton)), 0, editButton, styleGreen, p.cols)
 	}
 	if p.image && p.err == nil && p.imgW > 0 {
 		size := strconv.Itoa(p.imgW) + "×" + strconv.Itoa(p.imgH)
@@ -432,6 +467,9 @@ func (p *Preview) drawLines(g *vt.Grid) {
 				fill(g, y, gutter, p.cols, vt.Style{Attrs: vt.AttrReverse | vt.AttrDim})
 			}
 			put(g, gutter-len(num), y, num, numStyle, p.cols)
+			if p.changed[i+1] {
+				put(g, gutter, y, "▎", styleGreen, p.cols)
+			}
 		}
 		// The spans, cut from the left when scrolled sideways, and wrapped
 		// onto the rows below when wrapping is on.
@@ -503,6 +541,12 @@ func RunPreview(p *Preview, in *os.File, out io.Writer) error {
 		_, _ = out.Write(painter.Paint(grid, 0, 0, false))
 	}
 	draw()
+	if p.editing {
+		p.editing = false
+		p.editHere(keys, fd, state, in, out)
+		painter.Invalidate()
+		draw()
+	}
 	for !p.Quit() {
 		select {
 		case data, ok := <-keys.out:
@@ -519,6 +563,12 @@ func RunPreview(p *Preview, in *os.File, out io.Writer) error {
 					p.Mouse(e)
 				case Retarget:
 					p.load(e.Path, e.Line)
+					if p.name != nil {
+						p.name(p.path, false)
+					}
+					if e.Edit {
+						p.Edit()
+					}
 				}
 				if p.editing {
 					break
@@ -546,6 +596,12 @@ func RunPreview(p *Preview, in *os.File, out io.Writer) error {
 // after the editor, the preview takes the terminal back and reads the file
 // again, keeping its place.
 func (p *Preview) editHere(keys *keyReader, fd int, raw *term.State, in *os.File, out io.Writer) {
+	if p.name != nil {
+		// Before the editor is there and until it is gone, so the panel
+		// never points the pane at a file while keys are the editor's.
+		p.name(p.path, true)
+		defer p.name(p.path, false)
+	}
 	keys.pause()
 	defer keys.resume()
 	_, _ = io.WriteString(out, leaveScreen)
@@ -582,6 +638,9 @@ func (p *Preview) editHere(keys *keyReader, fd int, raw *term.State, in *os.File
 		p.message = editor + ": " + err.Error()
 	}
 }
+
+// editButton is the code pane's button, at the right of its first row.
+const editButton = " ✎ edit "
 
 // truncateLeft keeps the end of text, which for a path is the part that
 // says which directory it is.
