@@ -31,7 +31,7 @@ DEV_PKGS ?= ./...
 # SESSION is which session `make restart` acts on.
 SESSION ?= default
 
-.PHONY: toolchain run dev watch test test-race check fmt vet bench build install dist manifest stats clean restart
+.PHONY: toolchain run dev watch test test-race check fmt vet bench build install dist deb manifest stats clean restart
 
 ## toolchain: fail with a usable message instead of "go: No such file or directory".
 toolchain:
@@ -159,6 +159,18 @@ dist: toolchain
 	done
 	@cd dist && sha256sum tend-* > SHA256SUMS
 	@ls -1 dist
+
+## deb: Debian and Ubuntu packages (and WSL's Ubuntu) into dist/deb/, for amd64 and arm64.
+# Apart from dist's own files: SHA256SUMS and the manifest are of those.
+deb: toolchain
+	@rm -rf dist/deb && mkdir -p dist/deb
+	@for arch in amd64 arm64; do \
+		$(STATIC) GOOS=linux GOARCH=$$arch $(GO) build -ldflags "$(LDFLAGS)" \
+			-o "dist/deb/tend-$$arch" ./cmd/tend && \
+		$(GO) run ./tools/deb -binary "dist/deb/tend-$$arch" -arch $$arch -version "$(VERSION)" \
+			-date "$$(git log -1 --format=%ct)" -out dist/deb && \
+		rm "dist/deb/tend-$$arch" || exit 1; \
+	done
 
 ## stats: how tend is being taken up, from what GitHub shows publicly (tools/stats).
 # HISTORY=stats.jsonl keeps each run and shows the change in a week.

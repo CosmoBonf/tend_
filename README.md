@@ -496,7 +496,13 @@ Or from a checkout:
 ```bash
 make install     # into GOBIN, or ~/.local/bin
 make dist        # cross-compiled binaries for linux and macOS
+make deb         # dist/deb/tend_*.deb, for Debian and Ubuntu (amd64, arm64)
 ```
+
+`sudo apt install ./tend_*_amd64.deb` (`_arm64` on ARM) puts it in
+`/usr/bin`, for every user of the machine, and `sudo apt remove tend` takes
+it away. Update it by installing a newer package: `tend update` replaces the
+file it runs from, which there belongs to root and to apt.
 
 ### install and update from this repository
 

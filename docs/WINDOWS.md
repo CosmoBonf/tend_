@@ -40,7 +40,10 @@ In the Ubuntu window:
 curl -fsSL https://tend.auth.com.br/install.sh | sh
 ```
 
-It installs to `~/.local/bin`, which Ubuntu puts on `PATH` for new
+Or, with a package made by `make deb` from a checkout,
+`sudo apt install ./tend_*_amd64.deb` (`_arm64` on an ARM machine).
+
+The script installs to `~/.local/bin`, which Ubuntu puts on `PATH` for new
 windows; open a new tab, then run `tend`.
 
 Keep your projects **inside** WSL (`~/work/…`), not under `/mnt/c/…`: the
