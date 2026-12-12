@@ -12,7 +12,12 @@ import (
 // that follows each new release. herdr publishes its manifest on its own
 // site; tend has its releases on GitHub and nowhere else, and this needs
 // nothing more to keep true.
-const StableManifest = "https://github.com/auth-com-br/tend/releases/latest/download/latest.json"
+//
+// It is this repository's, not that of auth-com-br/tend, which it was forked
+// from: that one's releases do not have what is here, and an update to one
+// would put it over this build. Until a release is published here there is
+// nothing at this URL, and an update installs nothing (ErrNoRelease).
+const StableManifest = "https://github.com/CosmoBonf/tend_/releases/latest/download/latest.json"
 
 // Version is a release's version, herdr's `Version`: major.minor.patch,
 // with an optional leading v, and nothing else.

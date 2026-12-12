@@ -41,6 +41,9 @@ func (c Channel) Valid() bool { return c == Stable || c == Preview }
 var (
 	// ErrNoManifest means no URL is configured for the channel.
 	ErrNoManifest = errors.New("update: no manifest is configured")
+	// ErrNoRelease means the channel's manifest is not there: nothing has
+	// been published on it yet.
+	ErrNoRelease = errors.New("update: no release is published")
 	// ErrNoAsset means the manifest has nothing for this machine.
 	ErrNoAsset = errors.New("update: the release has nothing for this platform")
 	// ErrChecksum means what was downloaded is not what the manifest said.
@@ -98,6 +101,9 @@ func Fetch(url string) (Manifest, error) {
 		return Manifest{}, fmt.Errorf("update: reading %s: %w", url, err)
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		return Manifest{}, fmt.Errorf("%w at %s", ErrNoRelease, url)
+	}
 	if resp.StatusCode != http.StatusOK {
 		return Manifest{}, fmt.Errorf("update: %s answered %s", url, resp.Status)
 	}

@@ -308,7 +308,8 @@ of tests. herdr's API has about 110 methods; tend's protocol has 18.
   rename, keeping the old one until the new is in place. `tend channel
   [stable|preview]` shows or sets the channel. The stable channel's manifest
   is published with each GitHub release (`latest.json`, at
-  `releases/latest/download/latest.json`); preview has none unless set. A
+  `releases/latest/download/latest.json`, of CosmoBonf/tend_ and not of the
+  repository it was forked from); preview has none unless set. A
   release build is offered only a newer release (herdr's semver compare); a
   build from a working tree, any different one. Tested against a local HTTP
   server, and `-check` against the published v0.3.0 manifest.
@@ -835,7 +836,7 @@ Publishing a release, which each one needs for the check to see it:
    level down and without the install and platforms boilerplate, moving
    what was under "Unreleased" into them.
 
-The repository is `auth-com-br/tend` (the release tooling's default). Build
+The repository is `CosmoBonf/tend_` (the release tooling's default). Build
 from a clean checkout of the tag (`git worktree add --detach … v0.4.0`), so
 nothing uncommitted reaches a release. `.github/workflows/` can only be
 pushed with a token that has the `workflow` scope; over ssh it goes as any

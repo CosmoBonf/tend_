@@ -6,6 +6,7 @@ release's notes on GitHub and what "what's new" shows inside tend.
 ## Unreleased
 
 #### Fixed
+- **An update never replaces this build with the original's.** `tend update` and the "update ready" notice looked at the releases of the project this one was forked from, which do not have what is here. They look at this repository's now, and install nothing while it has none.
 - **Closing a file closes that file.** In the ide layout `ctrl+b x` pressed for a file ended the agent beside it, and with the last pane closed the files moved to the middle of the screen. The key now closes the file's tab, asks twice before it ends an agent, and the files stay where they are.
 - **The list of ssh connections scrolls.** With more connections than fit, the wheel and the scrollbar did nothing and the last ones could not be reached.
 - **A divider goes where you drag it.** Taking the line between two panes by the border of the right or the lower one moved it the opposite way.

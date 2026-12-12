@@ -52,6 +52,12 @@ func runUpdate(args []string) error {
 	}
 
 	manifest, err := update.Fetch(url)
+	if errors.Is(err, update.ErrNoRelease) {
+		// Not a failure: this is what a repository with no releases says,
+		// and a build of a checkout is updated from the checkout.
+		fmt.Fprintf(os.Stderr, "%s no release is published on %s yet; nothing was installed. to update from a checkout: git pull, then make install\n", tag(), channelName(cfg))
+		return nil
+	}
 	if err != nil {
 		return err
 	}

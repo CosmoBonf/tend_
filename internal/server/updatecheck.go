@@ -113,7 +113,7 @@ func (s *Server) checkForUpdate() bool {
 		}
 		r, found, err := update.CheckLatest(url, s.cfg.Build)
 		if err != nil {
-			if !errors.Is(err, update.ErrNoManifest) {
+			if !errors.Is(err, update.ErrNoManifest) && !errors.Is(err, update.ErrNoRelease) {
 				log.Printf("update check: %v", err)
 			}
 			return false

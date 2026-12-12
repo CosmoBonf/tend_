@@ -2,6 +2,10 @@ package update
 
 import (
 	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -66,5 +70,26 @@ func TestAManifestIsMadeFromARelease(t *testing.T) {
 	}
 	if _, err := NewManifest("v0.4.0", "  ", "https://x", sums); err == nil {
 		t.Error("a release without notes is refused")
+	}
+}
+
+// TestUpdatesComeFromThisRepository: the built-in manifest is this
+// repository's. If it goes back to the one it was forked from — a merge from
+// there would do it — `tend update` puts that project's release over this
+// build, and everything made here is gone from the machine.
+func TestUpdatesComeFromThisRepository(t *testing.T) {
+	if !strings.HasPrefix(StableManifest, "https://github.com/CosmoBonf/tend_/releases/") {
+		t.Errorf("updates come from %s", StableManifest)
+	}
+}
+
+// TestNothingPublishedIsSaidAsThat: a repository with no releases answers 404,
+// which is told apart from a failure. If it regresses, `tend update` fails
+// with an HTTP status, and the server logs it every half hour.
+func TestNothingPublishedIsSaidAsThat(t *testing.T) {
+	srv := httptest.NewServer(http.NotFoundHandler())
+	defer srv.Close()
+	if _, err := Fetch(srv.URL + "/latest.json"); !errors.Is(err, ErrNoRelease) {
+		t.Errorf("got %v, want ErrNoRelease", err)
 	}
 }

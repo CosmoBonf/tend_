@@ -556,24 +556,10 @@ Pass `INSTALL_DIR` as the directory the running `tend` came from
 running in the panes. Then leave the client (`ctrl+b d`) and run `tend`
 again, for the new client too.
 
-Do not use `tend update` on a build of this repository: it installs the
-published release, which does not have what is here, over it. Turn the
-updater off in the settings file (`tend config` shows where it is), so
-neither `tend update` nor the background check reaches that release:
-
-```toml
-[update]
-channel = "preview"    # with no preview URL there is no manifest to fetch
-preview = ""
-version_check = false
-```
-
-`version_check = false` alone only silences the "update ready" notice: with
-the default `channel = "stable"` there is still a built-in manifest, and
-`tend update` would install the published release. Naming the preview
-channel with an empty `preview` URL is what empties `ManifestURL()`; then
-`tend update` answers "no manifest for the preview channel" and installs
-nothing.
+`tend update` and the background check read this repository's releases and no
+other's. There are none yet, so `tend update` says so and installs nothing:
+the steps above are the update. The installer at `tend.auth.com.br` installs
+the original tend, without what is here.
 
 ## development
 

@@ -8,7 +8,7 @@
 
 set -eu
 
-REPO="auth-com-br/tend"
+REPO="CosmoBonf/tend_"
 SITE="https://tend.auth.com.br"
 RAW="https://raw.githubusercontent.com/${REPO}/master"
 
