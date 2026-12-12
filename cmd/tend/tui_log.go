@@ -124,7 +124,7 @@ func (t *tui) toggleLog() error {
 	// A split halves the pane; the log takes logRows of it, by moving its
 	// top edge down as a drag on the divider would.
 	if half := rows / 2; half > logRows {
-		area := t.layoutArea()
+		area := t.adjustArea()
 		_ = t.client.AdjustSplit(created, "up", half-logRows, area.Cols, area.Rows)
 	}
 	if focus != 0 {

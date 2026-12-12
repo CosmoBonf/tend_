@@ -302,7 +302,17 @@ func SidebarSplitAt(f Frame, rows int) int {
 		return height
 	}
 
+	if f.OneList && !f.FilesAside {
+		return height // one list, and nothing to divide it from
+	}
+
 	at := f.SidebarSplit
+	if at <= 0 && f.OneList {
+		// The files get three fifths. Not sized to what the list holds, as
+		// the agents' strip is: the line is also the edge of a pane, and a
+		// group folded must not resize the program in it.
+		at = top + (height-top)*3/5
+	}
 	if at <= 0 {
 		// The spaces get the room by default and the agents a contained strip
 		// at the bottom. A space is a place that goes on existing; an agent is
@@ -361,9 +371,28 @@ func sidebarRegions(f Frame, rows int) (spaces, agents Rect, divider int) {
 	if at >= height {
 		return Rect{Y: top, Rows: height - top}, Rect{}, -1
 	}
+	if f.OneList {
+		// The files panel is over the line, and is a pane: it is drawn and
+		// clicked as one (SidebarPanelRect), and is neither list's.
+		return Rect{Y: at + 1, Rows: height - at - 1}, Rect{}, at
+	}
 	return Rect{Y: top, Rows: at - top},
 		Rect{Y: at + 1, Rows: height - at - 1},
 		at
+}
+
+// SidebarPanelRect is where the files panel goes in the "ide" layout: the
+// sidebar's columns, from under the toolbar to the divider. It is empty when
+// the frame has no panel there or the column has no room for one.
+func SidebarPanelRect(f Frame, cols, rows int) Rect {
+	if !f.Sidebar || !f.OneList || !f.FilesAside {
+		return Rect{}
+	}
+	top, at := toolbarTop(f, rows), SidebarSplitAt(f, rows)
+	if at >= SidebarHeight(rows) {
+		return Rect{}
+	}
+	return Rect{Y: top, Cols: SidebarColumns(f, cols), Rows: at - top}
 }
 
 // SidebarMaxScroll is the furthest a section can be scrolled and still fill

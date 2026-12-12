@@ -88,9 +88,19 @@ func (t *tui) toggleFiles() error {
 		}
 		right = max(right, r.X+r.Cols)
 	}
+	hidden := uint64(0)
+	if panel == 0 && t.config.IDELayout() && !t.sidebar {
+		// Put away with the sidebar it is in: the key brings both back,
+		// rather than docking a second panel.
+		if hidden = t.filesOfTabLocked(t.tab); hidden != 0 {
+			t.sidebar, t.focus = true, hidden
+		}
+	}
 	t.mu.Unlock()
 
 	switch {
+	case hidden != 0:
+		return t.refresh()
 	case panel != 0 && panel == focus:
 		// Closed by hand: the tab stays without it (ensureFiles).
 		t.mu.Lock()
@@ -112,8 +122,11 @@ func (t *tui) toggleFiles() error {
 		t.filesByHand = map[uint64]bool{}
 	}
 	t.filesByHand[t.tab] = true
-	share, onRight := t.filesShareLocked(right-left), !t.config.FilesOnLeft()
+	share, onRight := t.filesShareLocked(right-left), t.filesOnRightLocked()
 	command := t.filesCommandLocked()
+	if t.config.IDELayout() {
+		t.sidebar = true // which is where it goes
+	}
 	t.mu.Unlock()
 	created, err := t.client.DockPane(focus, share, onRight, proto.PaneSpec{Command: command, Title: filesTitle})
 	if err != nil {
@@ -264,7 +277,7 @@ func (t *tui) ensureFiles() {
 		t.filesEnsuring = map[uint64]bool{}
 	}
 	t.filesEnsuring[tab] = true
-	share, onRight := t.filesShareLocked(right-left), !t.config.FilesOnLeft()
+	share, onRight := t.filesShareLocked(right-left), t.filesOnRightLocked()
 	command := t.filesCommandLocked()
 	t.mu.Unlock()
 

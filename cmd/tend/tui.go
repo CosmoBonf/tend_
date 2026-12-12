@@ -258,6 +258,11 @@ type tui struct {
 	// end has not come in yet.
 	pasting   bool
 	pasteHeld []byte
+	// filesAside is the files panel while the "ide" layout draws it in the
+	// sidebar, and asideCols the width the tab is laid out at so that its
+	// other panes fill the area without it (tui_ide.go).
+	filesAside uint64
+	asideCols  int
 	// logToggling is set while the log button's click is being carried out.
 	logToggling bool
 	// logPanes is the log pane the button opened in each tab.
@@ -658,13 +663,14 @@ func (t *tui) refresh() error {
 	}
 
 	area := t.layoutArea()
-	layout, err := t.client.TabLayout(tab, area.Cols, area.Rows)
+	layout, aside, err := t.tabLayout(tab, area)
 	if err != nil {
 		return err
 	}
 
 	t.mu.Lock()
 	t.rects = layout.Panes
+	t.filesAside = aside
 	// A popup over this tab floats over its panes and has the focus while it
 	// is up, as herdr's has the keys; when it goes, the focus goes back.
 	t.popupRect = nil
@@ -692,7 +698,7 @@ func (t *tui) refresh() error {
 		// The pane being zoomed into is gone, so the zoom goes with it.
 		t.zoom = false
 	}
-	if len(layout.Panes) < 2 {
+	if n := len(layout.Panes); n < 2 || n == 2 && aside != 0 {
 		t.zoom = false // nothing to zoom away from
 	}
 	focus := t.focus
@@ -774,6 +780,13 @@ func (t *tui) paneRects() []proto.PaneRect {
 		out = []proto.PaneRect{{
 			Pane: zoomed, X: area.X, Y: area.Y, Cols: area.Cols, Rows: area.Rows,
 		}}
+		// The panel in the sidebar is no part of the area zoomed into.
+		for _, r := range t.rects {
+			if r.Pane == t.filesAside && r.Pane != zoomed {
+				r.X, r.Y = r.X+area.X, r.Y+area.Y
+				out = append(out, r)
+			}
+		}
 	} else {
 		// The layout comes back relative to the area, so it is shifted here
 		// rather than the server knowing about a tab bar or an agent list.
@@ -1269,6 +1282,7 @@ func (t *tui) buildFrame() ui.Frame {
 		frame.ToolbarIcons = t.config.Files.Icons
 		frame.Navigating = t.navigating
 		frame.SidebarSplit = t.sidebarSplit
+		frame.OneList, frame.FilesAside = t.config.IDELayout(), t.filesAside != 0
 		frame.Spaces = t.spacesSectionLocked()
 		frame.Agents = t.agentsSectionLocked()
 		if t.navigating {
@@ -1743,7 +1757,7 @@ func (t *tui) command(action ui.Action) error {
 		if focus == 0 {
 			return nil
 		}
-		area := t.layoutArea()
+		area := t.adjustArea()
 		if err := t.client.AdjustSplit(focus, growSide(cmd), resizeStep, area.Cols, area.Rows); err != nil {
 			return err
 		}
@@ -1779,6 +1793,9 @@ func (t *tui) command(action ui.Action) error {
 	case ui.CommandSwapLeft, ui.CommandSwapRight, ui.CommandSwapUp, ui.CommandSwapDown:
 		if focus == 0 {
 			return nil
+		}
+		if t.swapsIntoAside(swapSide(cmd), focus) {
+			return nil // the files in the sidebar are nobody's neighbour
 		}
 		area := t.layoutArea()
 		if _, err := t.client.SwapPaneToward(focus, swapSide(cmd), area.Cols, area.Rows); err != nil {

@@ -61,6 +61,16 @@ var settingRows = []settingRow{
 		value:   func(c config.Config) string { return config.Bool(!c.SidebarShown()) },
 	},
 	{
+		label: "layout", section: "ui", key: "layout",
+		choices: []settingChoice{{"classic", `"classic"`}, {"ide (files over spaces)", `"ide"`}},
+		value: func(c config.Config) string {
+			if c.IDELayout() {
+				return `"ide"`
+			}
+			return `"classic"`
+		},
+	},
+	{
 		label: "agent list", section: "ui", key: "grouped",
 		choices: []settingChoice{{"flat", "false"}, {"grouped", "true"}},
 		value:   func(c config.Config) string { return config.Bool(c.UI.Grouped) },

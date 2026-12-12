@@ -402,6 +402,11 @@ type Frame struct {
 	// SidebarSplit is the line the divider sits on. Zero means the sidebar
 	// decides; anything else is where the user dragged it to.
 	SidebarSplit int
+	// OneList is the "ide" layout's sidebar: the spaces, with their agents
+	// among them, and no second list. FilesAside says the files panel is
+	// drawn over that list, in the region SidebarPanelRect gives.
+	OneList    bool
+	FilesAside bool
 	// Navigating marks that the list has the keyboard.
 	Navigating bool
 

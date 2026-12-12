@@ -553,7 +553,15 @@ type UI struct {
 	SidebarMaxWidth int `toml:"sidebar_max_width"`
 	// Toolbar is the row of tools over the sidebar's lists.
 	Toolbar Toolbar `toml:"toolbar"`
+	// Layout is how the screen is divided: "classic" (the default, herdr's:
+	// spaces over agents on the left, the files panel beside the panes) or
+	// "ide", tend's own after VS Code: the files panel at the top of the
+	// left column and the spaces, each with its agents, under it.
+	Layout string `toml:"layout"`
 }
+
+// IDELayout is whether the screen is divided as an editor's is.
+func (c Config) IDELayout() bool { return c.UI.Layout == "ide" }
 
 // Toolbar configures the sidebar's tools: whether they are shown, and
 // which, in order. Nil Enabled is on; no Items is every tool.
@@ -846,6 +854,11 @@ func (c Config) validate() error {
 	default:
 		return fmt.Errorf("ui.tab_bar_position is %q; use \"top\" or \"bottom\"", c.UI.TabBarPosition)
 	}
+	switch c.UI.Layout {
+	case "", "classic", "ide":
+	default:
+		return fmt.Errorf("ui.layout is %q; use \"classic\" or \"ide\"", c.UI.Layout)
+	}
 	if err := checkTabBar(c.UI.TabBarRight); err != nil {
 		return err
 	}
@@ -1084,6 +1097,11 @@ grouped = false
 # whether to leave it out while a space has only one tab.
 # tab_bar_position = "top"
 # hide_tab_bar_when_single_tab = false
+
+# How the screen is divided: "classic" has the spaces and the agents on the
+# left and the files panel beside the panes; "ide" has the files at the top
+# of the left column and the spaces, each with its agents, under them.
+# layout = "classic"
 
 # The sidebar's width, and the least and most dragging its right edge can
 # make it. A double click on the edge puts it back to sidebar_width.

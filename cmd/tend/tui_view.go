@@ -524,7 +524,7 @@ func (t *tui) dragDivider(ev ui.MouseEvent) error {
 	t.dragAt = now
 	t.mu.Unlock()
 
-	area := t.layoutArea()
+	area := t.adjustArea()
 	if err := t.client.AdjustSplit(pane, side, delta, area.Cols, area.Rows); err != nil {
 		return err
 	}
@@ -667,6 +667,11 @@ func (t *tui) sidebarWidthLocked() int {
 	if t.sidebarWidth > 0 {
 		return t.sidebarWidth
 	}
+	if t.config.IDELayout() {
+		// Wide enough for the files panel, which is in it.
+		_, hi := t.config.SidebarBounds()
+		return min(max(t.config.SidebarWidth(), t.config.FilesWidth()), hi)
+	}
 	return t.config.SidebarWidth()
 }
 
@@ -707,8 +712,8 @@ func (t *tui) resizeForSidebar() {
 // the divider can actually go instead of storing a position it cannot.
 func (t *tui) dragSidebarDivider(y int) bool {
 	t.mu.Lock()
-	defer t.mu.Unlock()
 	if !t.draggingSidebar {
+		t.mu.Unlock()
 		return false
 	}
 	frame := t.buildFrame()
@@ -716,7 +721,14 @@ func (t *tui) dragSidebarDivider(y int) bool {
 	if next := ui.SidebarSplitAt(frame, t.rows); next != t.sidebarSplit {
 		t.sidebarSplit = next
 		t.dirty = true
+		if t.filesAside != 0 {
+			// The line is the files panel's edge: its program is told.
+			t.mu.Unlock()
+			t.resizeForSidebar()
+			return true
+		}
 	}
+	t.mu.Unlock()
 	return true
 }
 
@@ -996,6 +1008,10 @@ func (t *tui) dividerAt(x, y int) (uint64, string, bool) {
 	area := t.layoutAreaLocked()
 
 	for _, r := range t.paneRects() {
+		if r.Pane == t.filesAside {
+			// Its edges are the sidebar's: the divider and the edge rule.
+			continue
+		}
 		inRows := y >= r.Y && y < r.Y+r.Rows
 		inCols := x >= r.X && x < r.X+r.Cols
 

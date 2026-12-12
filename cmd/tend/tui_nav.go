@@ -516,6 +516,9 @@ func (t *tui) spacesHeadingLocked() ui.SidebarRow {
 // agentsSectionLocked is the bottom list: the heading with its toggle, and
 // what is running.
 func (t *tui) agentsSectionLocked() ui.SidebarSection {
+	if t.config.IDELayout() {
+		return ui.SidebarSection{} // each is under its space (tui_ide.go)
+	}
 	grouped := "flat"
 	if t.grouped {
 		grouped = "grouped"
@@ -644,6 +647,7 @@ func (t *tui) spaceRowsFrom(src spaceSource) []ui.SidebarRow {
 		}
 		for _, member := range members {
 			rows = append(rows, t.spaceRowFrom(src, member, src.depth+1))
+			rows = append(rows, t.spaceAgentRows(src, member, src.depth+2)...)
 		}
 	}
 
@@ -653,6 +657,7 @@ func (t *tui) spaceRowsFrom(src spaceSource) []ui.SidebarRow {
 		}
 		if w.Group == "" {
 			rows = append(rows, t.spaceRowFrom(src, w, src.depth))
+			rows = append(rows, t.spaceAgentRows(src, w, src.depth+1)...)
 			continue
 		}
 		if seen[w.Group] {
