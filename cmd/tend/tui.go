@@ -262,7 +262,11 @@ type tui struct {
 	// sidebar, and asideCols the width the tab is laid out at so that its
 	// other panes fill the area without it (tui_ide.go).
 	filesAside uint64
-	asideCols  int
+	// closeAsked is the agent's pane the close key was pressed on once in
+	// the ide layout, and when (closePage).
+	closeAsked   uint64
+	closeAskedAt time.Time
+	asideCols    int
 	// logToggling is set while the log button's click is being carried out.
 	logToggling bool
 	// logPanes is the log pane the button opened in each tab.
@@ -1774,13 +1778,10 @@ func (t *tui) command(action ui.Action) error {
 		if focus == 0 {
 			return nil
 		}
-		pane, editing := t.paneToClose(focus)
-		if editing {
-			t.setMessage("a file is open in the editor: save and leave it first", true)
-			t.focusPane(pane)
-			return nil
+		if done, err := t.closePage(focus, true); done {
+			return err
 		}
-		if err := t.client.ClosePane(pane); err != nil {
+		if err := t.client.ClosePane(focus); err != nil {
 			return err
 		}
 		return t.refresh()

@@ -2,6 +2,7 @@ package main
 
 import (
 	"strings"
+	"time"
 
 	"github.com/auth-com-br/tend/internal/explorer"
 	"github.com/auth-com-br/tend/internal/proto"
@@ -53,17 +54,30 @@ func (t *tui) tabLayout(tab uint64, area ui.Rect) (proto.TabLayoutResult, uint64
 			return t.placeAside(tab, layout, panel, cols, shift, area), panel, nil
 		}
 	}
+	layout, err := t.client.TabLayout(tab, area.Cols, area.Rows)
+	if err != nil {
+		return layout, 0, err
+	}
+	if ide {
+		// Alone in the tab, or with a pane moved over or under it: its room
+		// goes to whoever is next to it, or stays empty. It used to be
+		// drawn in the tab then, so closing the last pane of work moved the
+		// files into the middle of the screen.
+		if len(layout.Panes) > 1 {
+			layout.Panes = absorb(layout.Panes, panel)
+		}
+		return t.placeAside(tab, layout, panel, 0, 0, area), panel, nil
+	}
 	t.mu.Lock()
 	t.asideCols = 0
 	t.mu.Unlock()
-	layout, err := t.client.TabLayout(tab, area.Cols, area.Rows)
-	return t.withoutHidden(tab, layout), 0, err
+	return t.withoutHidden(tab, layout), 0, nil
 }
 
 // withoutPanel is how many columns a layout leaves beside the panel, and
 // how far left the rest move when it is taken out. It is not ok when the
 // panel is not down one edge of the tab, as after a pane was moved beside
-// it, or is alone there: it stays in the tab then.
+// it, or is alone there.
 func withoutPanel(panes []proto.PaneRect, panel uint64, cols, rows int) (rest, shift int, ok bool) {
 	if len(panes) < 2 {
 		return 0, 0, false
@@ -228,27 +242,57 @@ func (t *tui) swapsIntoAside(side string, focus uint64) bool {
 	return false
 }
 
-// paneToClose is what "close pane" closes with the focus on a pane. In the
-// ide layout the code opens by itself and leaves the focus with the agent,
-// so the key meant for the page on screen ended the agent instead, and the
-// next press the space. The page goes first; with none open the pane in
-// focus is closed, as everywhere. editing is a page with an editor in it,
-// which is not closed from outside: what is typed there would be lost.
-func (t *tui) paneToClose(focus uint64) (pane uint64, editing bool) {
+// closeAgain is how long the second press has to come to close an agent.
+const closeAgain = 4 * time.Second
+
+// closePage is "close pane" in the ide layout, when it is not simply the
+// pane that goes; it reports whether it saw to it. The code opens by itself
+// and leaves the focus with the agent, so the key meant for the file on
+// screen ended the agent, and the next press the space. A file's tab goes
+// first, from the agent's pane or the code's, and the pane stays, as an
+// editor's does; an editor is never closed from outside, since what was
+// typed there would be lost; and the key asks twice for an agent, or one
+// press too many on the tabs would still end it.
+func (t *tui) closePage(pane uint64, byKey bool) (bool, error) {
 	t.mu.Lock()
-	defer t.mu.Unlock()
 	if !t.config.IDELayout() {
-		return focus, false
+		t.mu.Unlock()
+		return false, nil
 	}
 	info := paneInfo(&t.snap)
-	at := info[focus].Title
-	if at == filesTitle || at == explorer.TerminalTitle || explorer.IsCodeTitle(at) || explorer.IsLogTitle(at) {
-		return focus, false
-	}
-	for _, r := range t.rects {
-		if title := info[r.Pane].Title; explorer.IsCodeTitle(title) {
-			return r.Pane, strings.HasPrefix(title, explorer.CodeEditing)
+	at := info[pane]
+	page := uint64(0)
+	switch {
+	case explorer.IsCodeTitle(at.Title):
+		page = pane
+	case byKey && at.Title != filesTitle && at.Title != explorer.TerminalTitle && !explorer.IsLogTitle(at.Title):
+		for _, r := range t.rects {
+			if title := info[r.Pane].Title; explorer.IsCodeTitle(title) && title != explorer.CodeTitle {
+				page = r.Pane
+			}
 		}
 	}
-	return focus, false
+	title := info[page].Title
+	asked := t.closeAsked == pane && time.Since(t.closeAskedAt) < closeAgain
+	if page == 0 && byKey && at.Agent != "" && at.Running && !asked {
+		t.closeAsked, t.closeAskedAt = pane, time.Now()
+		t.mu.Unlock()
+		t.setMessage("this closes "+at.Agent+": press again to close it", true)
+		return true, nil
+	}
+	t.mu.Unlock()
+	switch {
+	case page == 0:
+		return false, nil
+	case strings.HasPrefix(title, explorer.CodeEditing):
+		t.setMessage("a file is open in the editor: save and leave it first", true)
+		t.focusPane(page)
+		return true, nil
+	case title != explorer.CodeTitle:
+		return true, t.client.SendInput(page, []byte(explorer.CloseSequence()))
+	case byKey:
+		t.setMessage("no file open here: right-click, close pane gives its room away", false)
+		return true, nil
+	}
+	return false, nil
 }

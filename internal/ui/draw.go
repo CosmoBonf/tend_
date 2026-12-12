@@ -650,7 +650,7 @@ func Draw(dst *vt.Grid, f Frame, theme Theme) {
 	for _, p := range f.Panes {
 		drawPane(dst, p, theme)
 	}
-	if len(f.Panes) == 0 && f.EmptyHint != "" {
+	if f.EmptyHint != "" && noWork(f, dst.Cols()) {
 		drawEmptyHint(dst, f, theme)
 	}
 	drawStatus(dst, f, theme)
@@ -1402,6 +1402,17 @@ func fill(dst *vt.Grid, y, from, to int, style vt.Style) {
 	for x := max(from, 0); x < min(to, dst.Cols()); x++ {
 		row.SetCell(x, vt.Cell{R: ' ', Style: style, Width: 1})
 	}
+}
+
+// noWork is whether nothing is drawn where the panes go: there is none, or
+// only the files panel, which the ide layout has in the sidebar.
+func noWork(f Frame, cols int) bool {
+	for _, p := range f.Panes {
+		if p.Rect.X >= SidebarColumns(f, cols) {
+			return false
+		}
+	}
+	return true
 }
 
 // drawEmptyHint puts the empty space's hint in the middle of where the panes

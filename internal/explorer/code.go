@@ -34,6 +34,9 @@ func IsCodeTitle(title string) bool {
 
 // CodeName is what the code pane is called while it shows a file.
 func CodeName(path string, editing bool) string {
+	if path == "" {
+		return CodeTitle // every tab closed
+	}
 	if editing {
 		return CodeEditing + " · " + filepath.Base(path)
 	}
@@ -58,10 +61,6 @@ func IsLogTitle(title string) bool {
 // ErrEditing is why the code pane shows no other file: there is one open
 // in the editor there, and text not saved is not ours to close.
 var ErrEditing = errors.New("a file is open in the editor: save and leave it first")
-
-// errReading keeps the agent's change from taking the place of what is
-// being read: the code pane has the focus.
-var errReading = errors.New("the code pane is being read")
 
 // Coder is an opener with a code pane to show the agent's changes in.
 type Coder interface {
@@ -175,8 +174,12 @@ func (o *SessionOpener) ShowChanged(path string, line int, dir string) (bool, er
 	switch {
 	case strings.HasPrefix(code.title, CodeEditing):
 		return false, ErrEditing
-	case code.focused:
-		return false, errReading
+	case code.id != "":
+		// A page being read, the pane's focus says, is not taken from under
+		// the reader: the file gets a tab behind it.
+		back := code.focused && code.title != CodeTitle
+		_, err := o.call("pane.send_text", map[string]any{"pane_id": code.id, "text": showSequence(path, line, back)})
+		return true, err
 	}
 	return true, o.showCode(panes, path, line, dir, false)
 }
@@ -237,11 +240,13 @@ func (o *SessionOpener) showCode(panes []tabPane, path string, line int, dir str
 // terminal and the log, if they were open under the agent, moved under it.
 func (o *SessionOpener) openCode(panes []tabPane, path string, line int, dir string, edit bool) (string, error) {
 	main := mainPane(panes)
+	beside := main
 	if main == "" {
-		return "", errors.New("no pane in this tab to show the file beside")
+		// Every other pane was closed: the code goes beside the files.
+		beside = o.Pane
 	}
 	created, err := o.call("pane.split", map[string]any{
-		"pane_id": main, "direction": "right", "dir": dir, "close_on_exit": true,
+		"pane_id": beside, "direction": "right", "dir": dir, "close_on_exit": true,
 		"command": []string{"/bin/sh", "-c",
 			`exec "${TEND_BIN_PATH:-tend}" view -code -edit="$3" -line "$2" "$1"`,
 			"tend-view", path, strconv.Itoa(line), strconv.FormatBool(edit)},
@@ -260,8 +265,10 @@ func (o *SessionOpener) openCode(panes []tabPane, path string, line int, dir str
 		return "", err
 	}
 	// A split puts the new pane on the right; the agent goes there.
-	if _, err := o.call("pane.swap", map[string]any{"pane_id": code, "target_pane_id": main}); err != nil {
-		return "", err
+	if main != "" {
+		if _, err := o.call("pane.swap", map[string]any{"pane_id": code, "target_pane_id": main}); err != nil {
+			return "", err
+		}
 	}
 	under, direction := code, "down"
 	for _, p := range panes {
@@ -282,6 +289,24 @@ func (o *SessionOpener) openCode(panes []tabPane, path string, line int, dir str
 func (o *SessionOpener) NameCode(path string, editing bool) {
 	if o.Socket != "" && o.Pane != "" {
 		_, _ = o.call("pane.rename", map[string]any{"pane_id": o.Pane, "label": CodeName(path, editing)})
+	}
+}
+
+// FocusWork gives the keyboard to the agent beside the code pane, which
+// has no more file to read. The program in the pane calls it.
+func (o *SessionOpener) FocusWork() {
+	panes, err := o.tabPanes()
+	if err != nil {
+		return
+	}
+	for i := range panes {
+		if panes[i].title == "files" { // the panel that opened it, its filesTitle
+			panes = append(panes[:i:i], panes[i+1:]...)
+			break
+		}
+	}
+	if main := mainPane(panes); main != "" {
+		_, _ = o.call("pane.focus", map[string]any{"pane_id": main})
 	}
 }
 
@@ -415,7 +440,7 @@ func (m *Model) watchChanges() {
 	switch {
 	case shown && err == nil:
 		m.say("changed: "+rel, false)
-	case errors.Is(err, ErrEditing), errors.Is(err, errReading):
+	case errors.Is(err, ErrEditing):
 		// Said and not shown: what is on screen is the user's.
 		m.say("changed, not opened: "+rel, false)
 	case err != nil:

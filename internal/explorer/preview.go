@@ -39,11 +39,13 @@ func editSequence(path string, line int) string {
 	return "\x1b]tend-edit;" + strconv.Itoa(line) + ";" + path + "\x07"
 }
 
-// Retarget is a preview told to show another file, or to edit it.
+// Retarget is a preview told what to show. Verb is "view", "edit" to open
+// the editor on it, and for the code pane (codetabs.go) "show" and "back",
+// a file the agent changed, or "close", the tab shown.
 type Retarget struct {
+	Verb string
 	Path string
 	Line int
-	Edit bool
 }
 
 // Preview is the viewer's state.
@@ -85,6 +87,11 @@ type Preview struct {
 	// that differ from the last commit, marked in the margin.
 	name    func(path string, editing bool)
 	changed map[int]bool
+	// pages are the code pane's tabs and page the one shown; emptied is
+	// told when the last is closed (codetabs.go).
+	pages   []page
+	page    int
+	emptied func()
 
 	// sel is a selection made with the mouse, and drawn the grid it is
 	// read from. The preview takes the mouse for the wheel, so tend hands
@@ -114,6 +121,7 @@ func (p *Preview) EditInPlace(editor func() string) { p.editor = editor }
 // AsCode makes the preview the ide layout's code pane.
 func (p *Preview) AsCode(name func(path string, editing bool)) {
 	p.name = name
+	p.pages = []page{{path: p.path, mark: p.mark, top: -1}}
 	p.load(p.path, p.mark)
 }
 
@@ -128,7 +136,10 @@ func NewPreview(path string, line int, opener Opener) *Preview {
 }
 
 func (p *Preview) load(path string, line int) {
-	*p = Preview{opener: p.opener, editor: p.editor, name: p.name, cols: p.cols, rows: p.rows, wrap: p.wrap, raw: p.raw, path: path, mark: line}
+	*p = Preview{opener: p.opener, editor: p.editor, name: p.name, pages: p.pages, page: p.page, emptied: p.emptied, cols: p.cols, rows: p.rows, wrap: p.wrap, raw: p.raw, path: path, mark: line}
+	if path == "" {
+		return // the code pane with no tab
+	}
 	info, err := os.Stat(path)
 	if err != nil {
 		p.err = err
@@ -219,6 +230,25 @@ func (p *Preview) scroll(delta int) {
 func (p *Preview) Key(k Key) {
 	p.message, p.copied = "", false
 	p.sel = previewSel{}
+	if p.name != nil {
+		switch k.Name {
+		case "q", "esc", "ctrl+c":
+			p.closePage(p.page)
+			return
+		case "tab", "shift+tab":
+			if n := len(p.pages); n > 1 {
+				step := 1
+				if k.Name == "shift+tab" {
+					step = n - 1
+				}
+				p.goPage((p.page + step) % n)
+			}
+			return
+		}
+		if p.path == "" {
+			return
+		}
+	}
 	switch k.Name {
 	case "y":
 		if len(p.lines) > 0 && !p.image && !p.binary {
@@ -279,10 +309,10 @@ func (p *Preview) Mouse(ev Mouse) {
 	case ev.Wheel != 0:
 		p.sel = previewSel{}
 		p.scroll(3 * ev.Wheel)
-	case ev.Press && !ev.Drag && ev.Button == 0 && p.name != nil && ev.Y == 0 && ev.X >= p.cols-len([]rune(closeButton)):
-		p.quit = true
-	case ev.Press && !ev.Drag && ev.Button == 0 && p.name != nil && ev.Y == 0 && ev.X >= p.cols-len([]rune(editButton+closeButton)):
-		p.Key(Key{Name: "o"})
+	case ev.Press && !ev.Drag && p.name != nil && ev.Y == 0:
+		p.sel = previewSel{}
+		p.tabPress(ev)
+	case p.path == "":
 	case ev.Press && !ev.Drag && ev.Button == 0:
 		p.message, p.copied = "", false
 		p.sel = previewSel{on: true, dragging: true, fromX: ev.X, fromY: ev.Y, toX: ev.X, toY: ev.Y}
@@ -373,6 +403,9 @@ func (p *Preview) copy(text string) {
 // Tick reads the file again when it changed on disk, keeping the place: an
 // agent editing the file being looked at is the common case.
 func (p *Preview) Tick() {
+	if p.path == "" {
+		return
+	}
 	info, err := os.Stat(p.path)
 	if err != nil || info.ModTime().Equal(p.modTime) {
 		return
@@ -394,10 +427,18 @@ func (p *Preview) Draw(g *vt.Grid) {
 		p.top, p.unplaced = max(p.mark-1-p.body()/3, 0), false
 	}
 	dir, name := filepath.Split(p.path)
-	x := put(g, 1, 0, name, styleBold, p.cols)
-	put(g, x+1, 0, truncateLeft(strings.TrimSuffix(dir, "/"), p.cols-x-2), styleDim, p.cols)
+	if p.name != nil {
+		p.drawTabs(g)
+	} else {
+		x := put(g, 1, 0, name, styleBold, p.cols)
+		put(g, x+1, 0, truncateLeft(strings.TrimSuffix(dir, "/"), p.cols-x-2), styleDim, p.cols)
+	}
 
 	switch {
+	case p.path == "":
+		p.drawNothing(g)
+		p.drawn2 = g
+		return
 	case p.err != nil:
 		put(g, 1, 2, truncate(p.err.Error(), p.cols-2), styleErr, p.cols)
 	case p.binary:
@@ -405,22 +446,9 @@ func (p *Preview) Draw(g *vt.Grid) {
 	default:
 		p.drawLines(g)
 	}
-	if p.image && p.err == nil && p.imgW > 0 {
+	if p.image && p.err == nil && p.imgW > 0 && p.name == nil {
 		size := strconv.Itoa(p.imgW) + "×" + strconv.Itoa(p.imgH)
-		end := p.cols - 1
-		if p.name != nil {
-			end -= len([]rune(closeButton))
-		}
-		put(g, end-len([]rune(size)), 0, size, styleDim, p.cols)
-	}
-	if p.name != nil {
-		// Whatever the file is, and one that cannot be read above all, the
-		// page can be closed from where it is.
-		at := p.cols - len([]rune(closeButton))
-		put(g, at, 0, closeButton, styleDim, p.cols)
-		if !p.image && p.err == nil {
-			put(g, at-len([]rune(editButton)), 0, editButton, styleGreen, at)
-		}
+		put(g, p.cols-1-len([]rune(size)), 0, size, styleDim, p.cols)
 	}
 
 	// The selection, lit over what was drawn.
@@ -456,7 +484,12 @@ func (p *Preview) Draw(g *vt.Grid) {
 		}
 		put(g, 1, p.rows-1, truncate(p.message, p.cols-2), style, p.cols)
 	} else {
-		put(g, 1, p.rows-1, truncate(hint, p.cols-2), styleDim, p.cols)
+		x := put(g, 1, p.rows-1, truncate(hint, p.cols-2), styleDim, p.cols)
+		if room := p.cols - x - 3; p.name != nil && room > 8 {
+			// Where the file is, which the tabs leave no room for.
+			where := truncateLeft(strings.TrimSuffix(dir, "/"), room)
+			put(g, p.cols-1-runewidth.StringWidth(where), p.rows-1, where, styleDim, p.cols)
+		}
 	}
 }
 
@@ -574,13 +607,7 @@ func RunPreview(p *Preview, in *os.File, out io.Writer) error {
 				case Mouse:
 					p.Mouse(e)
 				case Retarget:
-					p.load(e.Path, e.Line)
-					if p.name != nil {
-						p.name(p.path, false)
-					}
-					if e.Edit {
-						p.Edit()
-					}
+					p.retarget(e)
 				}
 				if p.editing {
 					break
@@ -651,13 +678,8 @@ func (p *Preview) editHere(keys *keyReader, fd int, raw *term.State, in *os.File
 	}
 }
 
-// editButton and closeButton are the code pane's buttons, at the right of
-// its first row. Close is there to be seen: the page opens by itself, and
-// the key that closes it is the page's only while it has the focus.
-const (
-	editButton  = " ✎ edit "
-	closeButton = " ✕ close "
-)
+// editButton is the code pane's button, at the right of its first row.
+const editButton = " ✎ edit "
 
 // truncateLeft keeps the end of text, which for a path is the part that
 // says which directory it is.

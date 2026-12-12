@@ -61,6 +61,7 @@ func runView(args []string) error {
 	})
 	if *code {
 		preview.AsCode(opener.NameCode)
+		preview.Emptied(opener.FocusWork)
 	}
 	if *edit {
 		preview.Edit()

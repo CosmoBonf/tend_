@@ -593,6 +593,9 @@ func (t *tui) closeFor(m ui.Menu) error {
 		// just stop being kept together.
 		return t.renameGroup(m.Group, "")
 	case m.Pane != 0:
+		if done, err := t.closePage(m.Pane, false); done {
+			return err
+		}
 		if err := t.client.ClosePane(m.Pane); err != nil {
 			return err
 		}
