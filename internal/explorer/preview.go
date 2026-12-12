@@ -279,7 +279,9 @@ func (p *Preview) Mouse(ev Mouse) {
 	case ev.Wheel != 0:
 		p.sel = previewSel{}
 		p.scroll(3 * ev.Wheel)
-	case ev.Press && !ev.Drag && ev.Button == 0 && p.name != nil && ev.Y == 0 && ev.X >= p.cols-len([]rune(editButton)):
+	case ev.Press && !ev.Drag && ev.Button == 0 && p.name != nil && ev.Y == 0 && ev.X >= p.cols-len([]rune(closeButton)):
+		p.quit = true
+	case ev.Press && !ev.Drag && ev.Button == 0 && p.name != nil && ev.Y == 0 && ev.X >= p.cols-len([]rune(editButton+closeButton)):
 		p.Key(Key{Name: "o"})
 	case ev.Press && !ev.Drag && ev.Button == 0:
 		p.message, p.copied = "", false
@@ -403,12 +405,22 @@ func (p *Preview) Draw(g *vt.Grid) {
 	default:
 		p.drawLines(g)
 	}
-	if p.name != nil && !p.image && p.err == nil {
-		put(g, p.cols-len([]rune(editButton)), 0, editButton, styleGreen, p.cols)
-	}
 	if p.image && p.err == nil && p.imgW > 0 {
 		size := strconv.Itoa(p.imgW) + "×" + strconv.Itoa(p.imgH)
-		put(g, p.cols-1-len([]rune(size)), 0, size, styleDim, p.cols)
+		end := p.cols - 1
+		if p.name != nil {
+			end -= len([]rune(closeButton))
+		}
+		put(g, end-len([]rune(size)), 0, size, styleDim, p.cols)
+	}
+	if p.name != nil {
+		// Whatever the file is, and one that cannot be read above all, the
+		// page can be closed from where it is.
+		at := p.cols - len([]rune(closeButton))
+		put(g, at, 0, closeButton, styleDim, p.cols)
+		if !p.image && p.err == nil {
+			put(g, at-len([]rune(editButton)), 0, editButton, styleGreen, at)
+		}
 	}
 
 	// The selection, lit over what was drawn.
@@ -639,8 +651,13 @@ func (p *Preview) editHere(keys *keyReader, fd int, raw *term.State, in *os.File
 	}
 }
 
-// editButton is the code pane's button, at the right of its first row.
-const editButton = " ✎ edit "
+// editButton and closeButton are the code pane's buttons, at the right of
+// its first row. Close is there to be seen: the page opens by itself, and
+// the key that closes it is the page's only while it has the focus.
+const (
+	editButton  = " ✎ edit "
+	closeButton = " ✕ close "
+)
 
 // truncateLeft keeps the end of text, which for a path is the part that
 // says which directory it is.

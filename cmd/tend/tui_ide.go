@@ -1,6 +1,9 @@
 package main
 
 import (
+	"strings"
+
+	"github.com/auth-com-br/tend/internal/explorer"
 	"github.com/auth-com-br/tend/internal/proto"
 	"github.com/auth-com-br/tend/internal/session"
 	"github.com/auth-com-br/tend/internal/ui"
@@ -223,4 +226,29 @@ func (t *tui) swapsIntoAside(side string, focus uint64) bool {
 		}
 	}
 	return false
+}
+
+// paneToClose is what "close pane" closes with the focus on a pane. In the
+// ide layout the code opens by itself and leaves the focus with the agent,
+// so the key meant for the page on screen ended the agent instead, and the
+// next press the space. The page goes first; with none open the pane in
+// focus is closed, as everywhere. editing is a page with an editor in it,
+// which is not closed from outside: what is typed there would be lost.
+func (t *tui) paneToClose(focus uint64) (pane uint64, editing bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if !t.config.IDELayout() {
+		return focus, false
+	}
+	info := paneInfo(&t.snap)
+	at := info[focus].Title
+	if at == filesTitle || at == explorer.TerminalTitle || explorer.IsCodeTitle(at) || explorer.IsLogTitle(at) {
+		return focus, false
+	}
+	for _, r := range t.rects {
+		if title := info[r.Pane].Title; explorer.IsCodeTitle(title) {
+			return r.Pane, strings.HasPrefix(title, explorer.CodeEditing)
+		}
+	}
+	return focus, false
 }

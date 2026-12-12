@@ -6,6 +6,7 @@ release's notes on GitHub and what "what's new" shows inside tend.
 ## Unreleased
 
 #### Fixed
+- **Closing the code does not close the agent.** In the ide layout a file the agent changed opens by itself and leaves the keyboard with the agent, so `ctrl+b x` ended the agent instead of the page. The page now goes first, and has a `✕ close` button.
 - **The list of ssh connections scrolls.** With more connections than fit, the wheel and the scrollbar did nothing and the last ones could not be reached.
 - **A divider goes where you drag it.** Taking the line between two panes by the border of the right or the lower one moved it the opposite way.
 - **The log opens twelve lines tall, as meant.** It opened taller than half of the pane it was under.

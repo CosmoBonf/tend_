@@ -1774,7 +1774,13 @@ func (t *tui) command(action ui.Action) error {
 		if focus == 0 {
 			return nil
 		}
-		if err := t.client.ClosePane(focus); err != nil {
+		pane, editing := t.paneToClose(focus)
+		if editing {
+			t.setMessage("a file is open in the editor: save and leave it first", true)
+			t.focusPane(pane)
+			return nil
+		}
+		if err := t.client.ClosePane(pane); err != nil {
 			return err
 		}
 		return t.refresh()

@@ -345,7 +345,7 @@ func TestTheCodeIsBetweenTheFilesAndTheAgent(t *testing.T) {
 		at := columnIn(s, "┌ 1 ")
 		// And drawn again at that width by the program in it, whose button
 		// is clicked next: until then it is where it was.
-		return at >= edge+9 && at <= edge+11 && strings.Contains(s, "✎ edit ││")
+		return at >= edge+9 && at <= edge+11 && strings.Contains(s, "✕ close ││")
 	})
 
 	// Edited: the button opens the editor in the same place, and neither the
@@ -473,4 +473,72 @@ func TestAHiddenPanesRoomGoesToItsNeighbours(t *testing.T) {
 	if alone := []proto.PaneRect{r(9, 0, 0, 100, 40)}; len(absorb(alone, 9)) != 1 {
 		t.Error("the only pane of a tab was hidden")
 	}
+}
+
+// TestClosingThePageLeavesTheAgent: the page's button closes the page, and
+// so does the close key with the focus still on the agent beside it, which
+// is where a file that opened by itself leaves it; the key closes the agent
+// only with no page open, and never an editor. If it regresses, putting
+// away the file an agent changed ends the agent, as it did to the owner.
+func TestClosingThePageLeavesTheAgent(t *testing.T) {
+	project := gitProject(t)
+	editor := filepath.Join(t.TempDir(), "ed")
+	if err := os.WriteFile(editor, []byte("#!/bin/sh\necho EDITOR-OPEN\nread x\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	a, _ := realIDE(t, "close", "[files]\neditor = \""+editor+"\"\n")
+	a.waitForScreen(t, "the files over the spaces", panelAside)
+	a.sendUntil(t, "cd "+project+" && echo in-project\n", "the shell in the project", func(s string) bool { return strings.Contains(s, "│in-project") })
+	a.waitForScreen(t, "the project's files", func(s string) bool { return strings.Contains(s, "  kept.txt") })
+	// Another file each time: the same one clicked again at once is a double
+	// click, which edits it.
+	open := func(file string) {
+		t.Helper()
+		a.clickAt(t, 8, a.lineContaining(t, "  "+file))
+		a.waitForScreen(t, "the page", func(s string) bool {
+			return strings.Contains(s, "code · "+file) && strings.Contains(s, "✕ close ││")
+		})
+	}
+	// Pressed until it takes: for a moment after a page is drawn the client
+	// has not heard yet that it wants the mouse, and only a test is as quick.
+	press := func(label string) {
+		t.Helper()
+		for range 5 {
+			row := a.lineContaining(t, label)
+			a.clickAt(t, columnOfString(a.lines()[row-1], label)+2, row)
+			for range 20 {
+				if !strings.Contains(a.text(), label) {
+					return
+				}
+				time.Sleep(50 * time.Millisecond)
+			}
+		}
+	}
+	// The agent's shell, alone beside the files, and still the same one.
+	alone := func(what string) {
+		t.Helper()
+		a.waitForScreen(t, what, func(s string) bool {
+			return !strings.Contains(s, "code ") && strings.Contains(s, "│in-project") && strings.Contains(s, "┌ 1 ") && panelAside(s)
+		})
+	}
+
+	open("kept.txt")
+	press("✕ close")
+	alone("the page closed by its button")
+
+	open("brandnew.md")
+	a.clickAt(t, 120, 20)
+	a.send(t, "echo fo''cused\n")
+	a.waitForScreen(t, "the focus on the agent", func(s string) bool { return strings.Contains(s, "│focused") })
+	a.send(t, "\x02x")
+	alone("the page closed by the key, and not the agent")
+
+	open("kept.txt")
+	press("✎ edit")
+	a.waitForScreen(t, "the editor", func(s string) bool { return strings.Contains(s, "EDITOR-OPEN") })
+	a.clickAt(t, 120, 20)
+	a.send(t, "\x02x")
+	a.waitForScreen(t, "the editor left open", func(s string) bool {
+		return strings.Contains(s, "save and leave it first") && strings.Contains(s, "EDITOR-OPEN") && strings.Contains(s, "│in-project")
+	})
 }
