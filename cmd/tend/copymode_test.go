@@ -64,8 +64,10 @@ func TestCopyModeSelectsWithTheKeyboard(t *testing.T) {
 	if got := copied(); got != "bravo-charlie" {
 		t.Errorf("copied %q, want %q", got, "bravo-charlie")
 	}
-	// And copying left copy mode, back to the live pane.
-	if strings.Contains(a.text(), "copy ") {
+	// And copying left copy mode, back to the live pane. The status line's
+	// own words, separator and all: on a Mac the message is "· pbcopy", and
+	// looking for "copy " alone finds the tool that took the text.
+	if strings.Contains(a.text(), "· copy ") {
 		t.Error("copy mode is still up after copying")
 	}
 }

@@ -410,22 +410,31 @@ func TestAnOpenPanelMovesToANewBuildByItself(t *testing.T) {
 	a.waitForScreen(t, "src open", func(s string) bool { return strings.Contains(s, "▾ src") })
 
 	// A new build, put in place as an install does: written beside, then
-	// renamed over. Its time is set back so it has already settled.
-	copyFile(bin + ".new")
+	// renamed over. Its time is set back so it has already settled. It is a
+	// script that notes its pid and becomes the real binary, which says that
+	// it was started, and in which process, on a Mac as on Linux: /proc,
+	// which would say it without help, is Linux's alone.
+	ran := filepath.Join(dir, "ran")
+	next := "#!/bin/sh\necho $$ > '" + ran + "'\nexec '" + buildBinary(t) + "' \"$@\"\n"
+	if err := os.WriteFile(bin+".new", []byte(next), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	past := time.Now().Add(-5 * time.Second)
 	_ = os.Chtimes(bin+".new", past, past)
 	if err := os.Rename(bin+".new", bin); err != nil {
 		t.Fatal(err)
 	}
-	exe := "/proc/" + itoa(p.Pid()) + "/exe"
 	deadline := time.Now().Add(15 * time.Second)
 	for {
-		target, err := os.Readlink(exe)
-		if err == nil && !strings.HasSuffix(target, "(deleted)") {
+		pid, err := os.ReadFile(ran)
+		if got := strings.TrimSpace(string(pid)); err == nil && got != "" {
+			if got != itoa(p.Pid()) {
+				t.Fatalf("the new build runs as process %s, want the panel's own, %d", got, p.Pid())
+			}
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("the panel still runs the old build: %s %v", target, err)
+			t.Fatalf("the panel still runs the old build: %v", err)
 		}
 		time.Sleep(200 * time.Millisecond)
 	}

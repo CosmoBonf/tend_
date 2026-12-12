@@ -10,18 +10,31 @@ import (
 	"time"
 )
 
+// fakeOpener puts a stand-in for the desktop's opener first on PATH and
+// returns the file it writes each URL to. Under both names openURL uses:
+// with only xdg-open faked, the tests failed on a Mac and opened the links
+// in the browser of whoever ran them.
+func fakeOpener(t *testing.T) string {
+	t.Helper()
+	fake := t.TempDir()
+	opened := filepath.Join(fake, "opened")
+	script := []byte("#!/bin/sh\nprintf '%s\\n' \"$1\" >> " + opened + "\n")
+	for _, name := range []string{"xdg-open", "open"} {
+		if err := os.WriteFile(filepath.Join(fake, name), script, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", fake+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("DISPLAY", ":99")
+	return opened
+}
+
 // TestACtrlClickOpensTheLinkUnderIt: a URL a pane printed, ctrl+clicked,
 // is handed to the desktop's opener on this machine, trimmed as herdr
 // trims it; a plain click is not. If it regresses, the links an agent
 // prints have to be copied by hand.
 func TestACtrlClickOpensTheLinkUnderIt(t *testing.T) {
-	fake := t.TempDir()
-	opened := filepath.Join(fake, "opened")
-	if err := os.WriteFile(filepath.Join(fake, "xdg-open"), []byte("#!/bin/sh\nprintf '%s\\n' \"$1\" >> "+opened+"\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", fake+string(os.PathListSeparator)+os.Getenv("PATH"))
-	t.Setenv("DISPLAY", ":99")
+	opened := fakeOpener(t)
 	a := startSession(t, 100, 20)
 	a.waitForScreen(t, "a pane", func(s string) bool { return strings.Contains(s, "┌") })
 	a.sendUntil(t, "printf 'see https://example.com/a(b)c. now\\n'\n", "the link",
@@ -65,13 +78,7 @@ func TestACtrlClickOpensTheLinkUnderIt(t *testing.T) {
 // screen and the one it renders for the client. If it regresses, those
 // links show as plain words that open nothing.
 func TestACtrlClickOpensAHyperlinkWrittenAsWords(t *testing.T) {
-	fake := t.TempDir()
-	opened := filepath.Join(fake, "opened")
-	if err := os.WriteFile(filepath.Join(fake, "xdg-open"), []byte("#!/bin/sh\nprintf '%s\\n' \"$1\" >> "+opened+"\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", fake+string(os.PathListSeparator)+os.Getenv("PATH"))
-	t.Setenv("DISPLAY", ":99")
+	opened := fakeOpener(t)
 	a := startSession(t, 100, 20)
 	a.waitForScreen(t, "a pane", func(s string) bool { return strings.Contains(s, "┌") })
 	a.sendUntil(t, "printf 'read \\033]8;;https://example.com/hidden\\007the docs\\033]8;;\\007 please\\n'\n", "the link",

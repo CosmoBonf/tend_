@@ -1651,12 +1651,30 @@ func TestAttachKeepsAGroupWhoseSpacesAreAllClosed(t *testing.T) {
 	})
 }
 
+// shortDir is a temporary directory with a short path and no symlink in it.
+// t.TempDir carries the test's whole name under a TMPDIR that is already long
+// on a Mac: too long for the folder picker, which cuts it, for a pane, which
+// wraps it, and for a socket, which refuses it. And /tmp there is a link, so
+// a shell's pwd answers with another path than the one it was given.
+func shortDir(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("/tmp", "td")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	if dir, err = filepath.EvalSymlinks(dir); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
 // TestAttachStartsAGroupsNewSpaceInItsFolder: "set folder..." on a group's
 // menu takes a folder typed into the picker, the menu then names it, and "new space here" starts
 // the space's terminal there. If it regresses, a group's new spaces open in
 // whatever folder tend was first run from, and the folder is decoration.
 func TestAttachStartsAGroupsNewSpaceInItsFolder(t *testing.T) {
-	folder := t.TempDir()
+	folder := shortDir(t)
 	a := startSession(t, 100, 24)
 	a.waitForScreen(t, "a pane", func(s string) bool { return strings.Contains(s, "┌") })
 	a.send(t, "\x02N")
@@ -1696,7 +1714,7 @@ func TestAttachStartsAGroupsNewSpaceInItsFolder(t *testing.T) {
 // only be typed — which is how it was typed short and refused — or a refusal
 // closes tend.
 func TestAttachPicksAGroupsFolderWithClicks(t *testing.T) {
-	root := t.TempDir()
+	root := shortDir(t)
 	if err := os.Mkdir(filepath.Join(root, "acme"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -1756,7 +1774,7 @@ func TestAttachPicksAGroupsFolderWithClicks(t *testing.T) {
 // tend finding it, starting it where the group says and keeping the
 // terminal, not anything Claude Code does.
 func TestAttachStartsAnAgentInAGroupsFolder(t *testing.T) {
-	folder, bin := t.TempDir(), t.TempDir()
+	folder, bin := shortDir(t), t.TempDir()
 	fake := "#!/bin/sh\ncase \"$1\" in --version) echo 9.9.9; exit 0;; esac\necho \"FAKE AGENT IN $(pwd)\"\n"
 	if err := os.WriteFile(filepath.Join(bin, "claude"), []byte(fake), 0o755); err != nil {
 		t.Fatal(err)
@@ -3090,7 +3108,8 @@ func shellPid(screen, marker string) string {
 // been restarted.
 func TestBareTendStartsWhenTheRuntimeDirectoryIsGone(t *testing.T) {
 	// A path that does not exist yet, as /run/user/<uid>/tend does not.
-	runtimeDir := filepath.Join(t.TempDir(), "not", "made", "yet")
+	// Short, since the sockets go under it and a Mac takes 103 bytes of path.
+	runtimeDir := filepath.Join(shortDir(t), "not", "made", "yet")
 	t.Setenv("TEND_RUNTIME_DIR", runtimeDir)
 	configPath := quietConfig(t)
 	t.Setenv("TEND_CONFIG", configPath)
