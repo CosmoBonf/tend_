@@ -956,11 +956,22 @@ func (r *Remote) drawButtons(g *vt.Grid) {
 		button(" ✕ ", styleButton, r.cancelSend)
 		button(" ↑ ", styleButton, r.up)
 	default:
-		button(" ⇣ download ", styleButton, r.download)
-		if r.openEditor != nil {
-			button(" ✎ edit ", styleButton, r.edit)
+		// The two copies first, and signs alone where words do not fit: a
+		// button with no room is left out, and in the ide layout's narrow
+		// column the one left out was send, so there was no way to send
+		// anything with the mouse, nor a sign that it could be done.
+		download, send, edit := " ⇣ download ", " ⇡ send ", " ✎ edit "
+		if r.cols < 31 {
+			edit = " ✎ "
 		}
-		button(" ⇡ send ", styleButton, r.pick)
+		if r.cols < 26 {
+			download, send = " ⇣ ", " ⇡ "
+		}
+		button(download, styleButton, r.download)
+		button(send, styleButton, r.pick)
+		if r.openEditor != nil {
+			button(edit, styleButton, r.edit)
+		}
 		button(" ↑ ", styleButton, r.up)
 		button(" ⟳ ", styleButton, r.reload)
 		button(" ~ ", styleButton, r.home)

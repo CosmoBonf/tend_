@@ -351,6 +351,31 @@ func TestTheDownloadButtonAndADoubleClickDownload(t *testing.T) {
 	}
 }
 
+// TestANarrowPanelKeepsTheSendButton: in a column as narrow as the ide
+// layout's, download, send and edit are all there to click, as signs where
+// the words do not fit. If it regresses, send is the one dropped, and a
+// machine's panel looks as if it could only download.
+func TestANarrowPanelKeepsTheSendButton(t *testing.T) {
+	for _, cols := range []int{16, 22, 25, 26, 28, 30, 31, 40, 80} {
+		fs := &memFS{dirs: map[string][]RemoteEntry{"/home/cf": {{Name: "db.sql"}}}}
+		r := newTestRemote(fs)
+		r.EditWith(func(string) error { return nil })
+		g := vt.NewGrid(cols, 12, 0)
+		r.Draw(g)
+		bottom := g.Line(11).Text()
+		for _, sign := range []string{"⇣", "⇡", "✎"} {
+			if !strings.Contains(bottom, sign) {
+				t.Errorf("%d columns: no %s in %q", cols, sign, bottom)
+			}
+		}
+		before, _, _ := strings.Cut(bottom, "⇡")
+		r.Mouse(Mouse{X: utf8.RuneCountInString(before), Y: 11, Press: true})
+		if r.near == nil {
+			t.Errorf("%d columns: the send button did not open this machine's folders", cols)
+		}
+	}
+}
+
 // TestTheDownloadsFolderIsTheDesktopsOwn: the folder xdg-user-dirs names
 // for downloads, which a system in another language may call otherwise.
 func TestTheDownloadsFolderIsTheDesktopsOwn(t *testing.T) {
