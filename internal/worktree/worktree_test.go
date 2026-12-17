@@ -192,3 +192,13 @@ func TestWithinIsTheDirectoryOrBelowIt(t *testing.T) {
 		}
 	}
 }
+
+// On a machine whose language is not English git words its refusal in that
+// language; unrecognised, removing a worktree with changes ends in a raw git
+// message instead of the offer to force it. Where git has no Portuguese
+// installed this passes either way.
+func TestADirtyWorktreeIsRecognisedWhateverLanguageGitSpeaks(t *testing.T) {
+	t.Setenv("LC_ALL", "pt_BR.UTF-8")
+	t.Setenv("LANGUAGE", "pt_BR")
+	TestAWorktreeIsASecondCheckoutFoundFromEither(t)
+}

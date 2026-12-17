@@ -277,6 +277,10 @@ func Within(path, dir string) bool {
 // Nothing git runs may wait for a person: a hook or a credential helper that
 // prompts would hang the server behind it. GIT_TERMINAL_PROMPT=0 is git's own
 // switch for that, and stdin is closed for anything else that tries.
+//
+// LC_ALL=C because isDirty reads git's words: on a machine in Portuguese git
+// refused in Portuguese, the refusal was not recognised, and the person was
+// shown a raw message instead of being offered to force it.
 func git(dir string, args ...string) (string, error) { return gitTrust(dir, false, args...) }
 
 // gitTrust is git, with dir named a safe directory for this one command when
@@ -289,7 +293,7 @@ func gitTrust(dir string, trust bool, args ...string) (string, error) {
 		prefix = []string{"-c", "safe.directory=" + dir, "-C", dir}
 	}
 	cmd := exec.CommandContext(ctx, "git", append(prefix, args...)...)
-	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
+	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "LC_ALL=C")
 	cmd.Stdin = nil
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
