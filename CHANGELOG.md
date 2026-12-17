@@ -3,13 +3,16 @@
 What changed in each release of tend, newest first. The same text is each
 release's notes on GitHub and what "what's new" shows inside tend.
 
-## Unreleased
+## v0.15.0 — 2026-12-16
+
+The first release of this repository, for macOS and Linux; on Windows, inside WSL.
 
 #### Fixed
+- **The install command in the guides installs this tend.** The README and the Windows guide gave the original project's installer, which installs a tend without what is here.
 - **Removing a worktree with changes asks first, whatever language git speaks.** On a machine in Portuguese, git's refusal was shown as it came instead of the offer to remove it anyway.
 - **Files of an ssh connection on a Mac.** The panel beside a connection showed `unix_listener: path … too long` instead of folders, so nothing could be downloaded, sent or edited: ssh was given a place for its shared connection too deep for a Mac. It goes in a shorter one now.
 - **The send button is there in a narrow panel.** In the ide layout `⇡ send` did not fit and was left out; it comes second now, and the buttons shorten to their signs when there is no room for words.
-- **An update never replaces this build with the original's.** `tend update` and the "update ready" notice looked at the releases of the project this one was forked from, which do not have what is here. They look at this repository's now, and install nothing while it has none.
+- **An update never replaces this build with the original's.** `tend update` and the "update ready" notice looked at the releases of the project this one was forked from, which do not have what is here. They look at this repository's now.
 - **Closing a file closes that file.** In the ide layout `ctrl+b x` pressed for a file ended the agent beside it, and with the last pane closed the files moved to the middle of the screen. The key now closes the file's tab, asks twice before it ends an agent, and the files stay where they are.
 - **The list of ssh connections scrolls.** With more connections than fit, the wheel and the scrollbar did nothing and the last ones could not be reached.
 - **A divider goes where you drag it.** Taking the line between two panes by the border of the right or the lower one moved it the opposite way.

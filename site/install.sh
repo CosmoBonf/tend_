@@ -1,7 +1,7 @@
 #!/bin/sh
 # install tend — terminal runtime for coding agents
 #
-#   curl -fsSL https://tend.auth.com.br/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/CosmoBonf/tend_/master/site/install.sh | sh
 #
 # Prefers a release binary from GitHub. If none matches this machine, builds
 # from source with Go. Installs to $TEND_INSTALL_DIR, or $GOBIN, or ~/.local/bin.

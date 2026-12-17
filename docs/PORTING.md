@@ -491,7 +491,7 @@ top of it is not:
   before it replaces anything, and the running server of that session is
   handed to it. Verified against a real host (Ubuntu, glibc 2.35), which is
   how it was found that builds must be static. Not ported: herdr's download of
-  a release for a machine of another kind (there are no releases yet), and
+  a release for a machine of another kind, and
   herdr's prompt to stop a server too old to hand off. Every `-ssh` command
   runs `~/.local/bin/tend` there when it exists, and the one on the PATH
   otherwise.

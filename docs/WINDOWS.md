@@ -37,11 +37,14 @@ Cascadia Mono, which Windows Terminal ships, does.
 In the Ubuntu window:
 
 ```bash
-curl -fsSL https://tend.auth.com.br/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/CosmoBonf/tend_/master/site/install.sh | sh
 ```
 
 Or, with a package made by `make deb` from a checkout,
 `sudo apt install ./tend_*_amd64.deb` (`_arm64` on an ARM machine).
+
+The address matters: the installer at `tend.auth.com.br` is the original
+project's, and installs a tend without what this repository adds.
 
 The script installs to `~/.local/bin`, which Ubuntu puts on `PATH` for new
 windows; open a new tab, then run `tend`.

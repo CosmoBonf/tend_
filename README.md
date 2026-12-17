@@ -497,7 +497,7 @@ PANE  COMMAND  AGENT   STATE    TITLE
 ## install
 
 ```bash
-curl -fsSL https://tend.auth.com.br/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/CosmoBonf/tend_/master/site/install.sh | sh
 ```
 
 On Windows, tend runs inside WSL: [docs/WINDOWS.md](docs/WINDOWS.md) walks
@@ -583,9 +583,10 @@ running in the panes. Then leave the client (`ctrl+b d`) and run `tend`
 again, for the new client too.
 
 `tend update` and the background check read this repository's releases and no
-other's. There are none yet, so `tend update` says so and installs nothing:
-the steps above are the update. The installer at `tend.auth.com.br` installs
-the original tend, without what is here.
+other's: a tend installed from a release updates with `tend update -handoff`,
+and the steps above are for a checkout, or for what is not released yet. The
+installer at `tend.auth.com.br` is the original project's, and installs the
+original tend, without what is here.
 
 ## development
 
