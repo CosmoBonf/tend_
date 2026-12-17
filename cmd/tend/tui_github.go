@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/proto"
 )
 
@@ -58,7 +59,7 @@ func (t *tui) openGitHubAccount() error {
 		Title:   "github",
 	})
 	if err != nil {
-		t.setMessage("could not open the GitHub login: "+refusalText(err), true)
+		t.setMessage(i18n.T("could not open the GitHub login: ")+refusalText(err), true)
 		return nil
 	}
 	t.mu.Lock()

@@ -8,6 +8,7 @@ import (
 
 	"github.com/auth-com-br/tend/internal/api"
 	"github.com/auth-com-br/tend/internal/config"
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/integration"
 	sessionpkg "github.com/auth-com-br/tend/internal/session"
 )
@@ -45,6 +46,13 @@ type settingChoice struct {
 
 // settingRows is the screen, in order.
 var settingRows = []settingRow{
+	{
+		// First, and each language by its own name, so that somebody who
+		// cannot read the one on the screen can still find theirs.
+		label: "language", section: "ui", key: "language",
+		choices: languageChoices(),
+		value:   func(c config.Config) string { return config.Quote(c.Language()) },
+	},
 	{
 		label: "theme", section: "ui.theme", key: "name",
 		choices: themeChoices(),
@@ -159,6 +167,15 @@ var settingRows = []settingRow{
 	},
 }
 
+// languageChoices is every language tend is in.
+func languageChoices() []settingChoice {
+	var out []settingChoice
+	for _, l := range i18n.Languages {
+		out = append(out, settingChoice{l.Name, config.Quote(l.Code)})
+	}
+	return out
+}
+
 // themeChoices is every named theme, after the terminal's own colours. Each
 // step writes the file and reloads, so moving along the row is the preview
 // herdr's theme list gives, through the one path a setting takes.
@@ -228,7 +245,7 @@ func integrationRows(remote bool) []settingRow {
 		}
 		target := st.Target
 		rows = append(rows, settingRow{
-			label: "hooks: " + target.Label(),
+			label: i18n.T("hooks: ") + target.Label(),
 			choices: []settingChoice{
 				{"not installed", string(integration.StatusNotInstalled)},
 				{"installed", string(integration.StatusCurrent)},
@@ -245,10 +262,10 @@ func integrationRows(remote bool) []settingRow {
 			apply: func(next settingChoice) (string, error) {
 				if next.toml == string(integration.StatusNotInstalled) {
 					_, err := integration.Uninstall(target)
-					return "hooks removed from " + target.Label(), err
+					return i18n.T("hooks removed from ") + target.Label(), err
 				}
 				_, err := integration.Install(target)
-				return "hooks installed for " + target.Label(), err
+				return i18n.T("hooks installed for ") + target.Label(), err
 			},
 		})
 	}
@@ -371,7 +388,7 @@ func (t *tui) changeSetting(delta int) error {
 	if err := t.reloadSettings(); err != nil {
 		return err
 	}
-	t.setMessage(row.label+": "+next.label, false)
+	t.setMessage(i18n.T(row.label)+": "+i18n.T(next.label), false)
 	t.drawSettings()
 	return nil
 }
@@ -384,12 +401,17 @@ func (t *tui) drawSettings() {
 		return
 	}
 
-	lines := []string{"settings", ""}
+	// Wide enough for the longest name in the language in use.
+	labels := 20
+	for _, row := range t.settings.rows {
+		labels = max(labels, len([]rune(i18n.T(row.label)))+1)
+	}
+	lines := []string{i18n.T("settings"), ""}
 	for i, row := range t.settings.rows {
 		current := row.value(t.config)
 		var shown []string
 		for _, choice := range row.choices {
-			label := choice.label
+			label := i18n.T(choice.label)
 			if choice.toml == current {
 				label = "[" + label + "]"
 			} else if len(row.choices) > maxShownChoices {
@@ -404,13 +426,13 @@ func (t *tui) drawSettings() {
 		if i == t.settings.row {
 			marker = "▸ "
 		}
-		lines = append(lines, marker+pad(row.label, 20)+strings.Join(shown, " "))
+		lines = append(lines, marker+pad(i18n.T(row.label), labels)+strings.Join(shown, " "))
 	}
 	path, _ := config.Path()
 	lines = append(lines,
 		"",
-		"j k  move     h l  change     q  close",
-		"written to "+path,
+		i18n.T("j k  move     h l  change     q  close"),
+		i18n.T("written to ")+path,
 	)
 	t.overlay = lines
 	t.dirty = true
@@ -457,7 +479,7 @@ func (t *tui) createWorktree(workspace uint64, branch string) {
 	session := t.session
 	t.mu.Unlock()
 
-	t.setMessage("making "+branch+"…", false)
+	t.setMessage(i18n.T("making ")+branch+"…", false)
 	go func() {
 		result, err := apiCall(session, api.MethodWorktreeCreate, map[string]any{
 			"workspace_id": api.WorkspaceID(sessionpkg.WorkspaceID(workspace)),
@@ -468,7 +490,7 @@ func (t *tui) createWorktree(workspace uint64, branch string) {
 			return
 		}
 		wt, _ := result["worktree"].(map[string]any)
-		t.setMessage("worktree "+text(wt["branch"])+" opened", false)
+		t.setMessage(i18n.T("worktree ")+text(wt["branch"])+i18n.T(" opened"), false)
 		if err := t.refresh(); err != nil {
 			t.setMessage(err.Error(), true)
 		}
@@ -491,9 +513,9 @@ func (t *tui) removeWorktree(workspace uint64) {
 		_, err := apiCall(session, api.MethodWorktreeRemove, map[string]any{"workspace_id": id}, true)
 		switch {
 		case err == nil:
-			t.setMessage("worktree removed", false)
+			t.setMessage(i18n.T("worktree removed"), false)
 		case strings.Contains(err.Error(), "worktree_dirty"):
-			t.setMessage("it has changes that would be lost; tend worktree remove -force "+id, true)
+			t.setMessage(i18n.T("it has changes that would be lost; tend worktree remove -force ")+id, true)
 			return
 		default:
 			t.setMessage(err.Error(), true)

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/proto"
 	"github.com/auth-com-br/tend/internal/sshconn"
 	"github.com/auth-com-br/tend/internal/ui"
@@ -75,7 +76,7 @@ func (t *tui) sshLoadLocked() {
 		t.ssh.store, err = sshconn.Load(path)
 	}
 	if err != nil {
-		t.message, t.alert = "ssh connections: "+err.Error(), true
+		t.message, t.alert = i18n.T("ssh connections: ")+err.Error(), true
 	}
 }
 
@@ -86,7 +87,7 @@ func (t *tui) sshSaveLocked() bool {
 		err = sshconn.Save(path, t.ssh.store)
 	}
 	if err != nil {
-		t.message, t.alert = "ssh connections not saved: "+err.Error(), true
+		t.message, t.alert = i18n.T("ssh connections not saved: ")+err.Error(), true
 		return false
 	}
 	return true
@@ -166,7 +167,7 @@ func (t *tui) listSwitchLocked() string {
 // group, then each group with its own under it, and the footer's "new".
 func (t *tui) sshSectionLocked() ui.SidebarSection {
 	t.sshLoadLocked()
-	rows := []ui.SidebarRow{{Kind: ui.SidebarHeading, Label: "ssh"}}
+	rows := []ui.SidebarRow{{Kind: ui.SidebarHeading, Label: i18n.T("ssh")}}
 	row := func(c sshconn.Connection, depth int) ui.SidebarRow {
 		o, open := t.sshOpenLocked(c.ID)
 		return ui.SidebarRow{
@@ -206,19 +207,19 @@ func (t *tui) sshSectionLocked() ui.SidebarSection {
 		}
 		if members == 0 {
 			// Said, so a group just made does not look like nothing happened.
-			rows = append(rows, ui.SidebarRow{Kind: ui.SidebarAction, Label: "   empty: right-click " + g})
+			rows = append(rows, ui.SidebarRow{Kind: ui.SidebarAction, Label: i18n.T("   empty: right-click ") + g})
 		}
 	}
 	if len(t.ssh.store.Connections) == 0 {
-		rows = append(rows, ui.SidebarRow{Kind: ui.SidebarAction, Label: "no connections: new adds one", Action: ui.ActionSSHNew})
+		rows = append(rows, ui.SidebarRow{Kind: ui.SidebarAction, Label: i18n.T("no connections: new adds one"), Action: ui.ActionSSHNew})
 	}
 	return ui.SidebarSection{
 		Rows: rows,
 		Footer: []ui.SidebarRow{{
 			Kind:           ui.SidebarAction,
-			Label:          "new",
+			Label:          i18n.T("new"),
 			Action:         ui.ActionSSHNew,
-			Trailing:       "menu",
+			Trailing:       i18n.T("menu"),
 			TrailingAction: ui.ActionOpenMenu,
 			Switch:         t.listSwitchLocked(),
 			SwitchAction:   ui.ActionSwitchList,
@@ -362,7 +363,7 @@ func (t *tui) connectSSH(id string) error {
 		return t.jumpToPane(o.pane)
 	}
 	if c.Password != "" && remote {
-		t.setMessage(c.Name+": a saved password works in a session on this machine only", true)
+		t.setMessage(c.Name+i18n.T(": a saved password works in a session on this machine only"), true)
 		return nil
 	}
 
@@ -380,7 +381,7 @@ func (t *tui) connectSSH(id string) error {
 	})
 	if err != nil {
 		_ = t.client.CloseWorkspace(ws)
-		t.setMessage(c.Name+" did not open: "+refusalText(err), true)
+		t.setMessage(c.Name+i18n.T(" did not open: ")+refusalText(err), true)
 		return nil
 	}
 	// Named after the connection, which ssh's own title then does not
@@ -492,7 +493,7 @@ func (t *tui) openSSHForm(id string, duplicate bool, group string) {
 func (t *tui) openSSHFormAt(id string, duplicate bool, group string, focus int) {
 	t.mu.Lock()
 	t.sshLoadLocked()
-	f := &ui.SSHForm{Title: "new ssh connection", Focus: ui.SSHFieldHost, Groups: t.ssh.store.Groups()}
+	f := &ui.SSHForm{Title: i18n.T("new ssh connection"), Focus: ui.SSHFieldHost, Groups: t.ssh.store.Groups()}
 	f.Fields[ui.SSHFieldGroup] = group
 	t.ssh.editing = ""
 	if c, ok := t.ssh.store.Find(id); ok {
@@ -502,10 +503,10 @@ func (t *tui) openSSHFormAt(id string, duplicate bool, group string, focus int) 
 		}
 		f.Focus = ui.SSHFieldName
 		if duplicate {
-			f.Title = "copy of " + c.Name
-			f.Fields[ui.SSHFieldName] = c.Name + " (copy)"
+			f.Title = i18n.T("copy of ") + c.Name
+			f.Fields[ui.SSHFieldName] = c.Name + i18n.T(" (copy)")
 		} else {
-			f.Title = "edit " + c.Name
+			f.Title = i18n.T("edit ") + c.Name
 			t.ssh.editing = c.ID
 		}
 	}
@@ -568,7 +569,7 @@ func (t *tui) saveSSHForm() {
 		// Saved into a folded group, it would seem to have vanished.
 		t.ssh.folded[c.Group] = false
 	}
-	t.message, t.alert = "saved "+c.Name, false
+	t.message, t.alert = i18n.T("saved ")+c.Name, false
 }
 
 // moveSSH files a connection under another group, or under none.
@@ -582,11 +583,11 @@ func (t *tui) moveSSH(id, group string) {
 			if group != "" && t.ssh.folded[group] {
 				t.ssh.folded[group] = false // or it would seem to vanish
 			}
-			where := "out of its group"
+			where := i18n.T("out of its group")
 			if group != "" {
-				where = "to " + group
+				where = i18n.T("to ") + group
 			}
-			t.message, t.alert = "moved "+c.Name+" "+where, false
+			t.message, t.alert = i18n.T("moved ")+c.Name+" "+where, false
 		} else {
 			t.ssh.store = before
 		}
@@ -599,7 +600,7 @@ func (t *tui) moveSSH(id, group string) {
 // sshAddGroup makes a group, empty, for connections to be put in.
 func (t *tui) sshAddGroup(name string) {
 	t.sshChangeGroups(func(s *sshconn.Store) (string, error) {
-		return "made group " + name + ": right-click it for a connection in it", s.AddGroup(name)
+		return i18n.T("made group ") + name + i18n.T(": right-click it for a connection in it"), s.AddGroup(name)
 	})
 }
 
@@ -613,7 +614,7 @@ func (t *tui) sshRenameGroup(from, to string) {
 			delete(t.ssh.folded, from)
 			t.ssh.folded[to] = true
 		}
-		return "renamed " + from + " to " + to, nil
+		return i18n.T("renamed ") + from + i18n.T(" to ") + to, nil
 	})
 }
 
@@ -622,7 +623,7 @@ func (t *tui) sshDeleteGroup(name string) {
 	t.sshChangeGroups(func(s *sshconn.Store) (string, error) {
 		s.RemoveGroup(name)
 		delete(t.ssh.folded, name)
-		return "deleted group " + name + "; its connections are kept", nil
+		return i18n.T("deleted group ") + name + i18n.T("; its connections are kept"), nil
 	})
 }
 
@@ -657,7 +658,7 @@ func (t *tui) deleteSSH(id string) {
 		before := t.ssh.store.Clone()
 		t.ssh.store.Remove(id)
 		if t.sshSaveLocked() {
-			t.message, t.alert = "deleted "+c.Name, false
+			t.message, t.alert = i18n.T("deleted ")+c.Name, false
 		} else {
 			t.ssh.store = before
 		}

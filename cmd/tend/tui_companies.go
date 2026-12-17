@@ -8,6 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/proto"
 	"github.com/auth-com-br/tend/internal/transport"
 	"github.com/auth-com-br/tend/internal/ui"
@@ -161,7 +162,7 @@ func (t *tui) openCompanies() error {
 	if t.companies == nil {
 		t.companies = &ui.CompaniesView{}
 		if !t.client.Supports(proto.MethodCompanyCreate) {
-			t.companies.Message = "this server is older than companies; " + handoffCommand(t.session) + " moves it to this build"
+			t.companies.Message = i18n.T("this server is older than companies; ") + handoffCommand(t.session) + i18n.T(" moves it to this build")
 		}
 	}
 	t.fillCompaniesLocked()
@@ -411,7 +412,7 @@ func (t *tui) companiesKey(key string) error {
 		if err := t.client.DeleteCompany(id); err != nil {
 			return err
 		}
-		t.companiesSay("deleted; its spaces are all still there")
+		t.companiesSay(i18n.T("deleted; its spaces are all still there"))
 		return t.refreshSnapshot()
 	}
 
@@ -469,7 +470,7 @@ func (t *tui) companiesKey(key string) error {
 		v.Naming, v.Input, v.Message = ui.CompanyNamingNew, "", ""
 	case "r", "s", "d", "\x1b[3~":
 		if selected == 0 {
-			v.Message = "choose a company first: all spaces is not one"
+			v.Message = i18n.T("choose a company first: all spaces is not one")
 			break
 		}
 		switch key {

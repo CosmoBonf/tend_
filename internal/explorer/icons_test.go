@@ -86,7 +86,7 @@ func TestSettingsApplyAndDoNotUndoTheKeys(t *testing.T) {
 // as herdr-sidebar's — the activity bar with the views as icons on the
 // left, the one shown in a chip reaching a half block above and below, and
 // a gear against the right edge; the project's name in capitals; the tree;
-// the menus hint; the branch and sync on the bottom line — and clicks
+// the file buttons where its menus hint was; the branch and sync on the bottom line — and clicks
 // still find each part. If it regresses, the bar runs off the panel, a
 // click on an icon lands on the wrong view, or a click on a file selects
 // the one two rows up.
@@ -105,8 +105,8 @@ func TestTheActivityBarIsHerdrSidebars(t *testing.T) {
 	if lines[3] != " "+strings.ToUpper(filepath.Base(dir)) || !strings.Contains(strings.Join(lines[4:], "\n"), "kept.txt") {
 		t.Errorf("the project's name and the tree under the activity bar:\n%s", strings.Join(lines, "\n"))
 	}
-	if !strings.HasSuffix(lines[12], "m / right-click for menus") || !strings.HasPrefix(lines[13], " \ue725 main ⟳") {
-		t.Errorf("the hint, and the branch and sync on the bottom line:\n%q\n%q", lines[12], lines[13])
+	if !strings.HasPrefix(lines[12], "  +file   +dir   mv   del   …") || !strings.HasPrefix(lines[13], " \ue725 main ⟳") {
+		t.Errorf("the file buttons, and the branch and sync on the bottom line:\n%q\n%q", lines[12], lines[13])
 	}
 
 	kept := -1

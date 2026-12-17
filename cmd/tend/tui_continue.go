@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/auth-com-br/tend/internal/capture"
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/proto"
 )
 
@@ -44,11 +45,11 @@ func (t *tui) paneAgentsLocked() map[uint64]string {
 func (t *tui) continueIn(pane uint64, conversation, agent string) {
 	argv, ok := issueAgents[agent]
 	if !ok {
-		t.setMessage("tend does not know how to start "+agent, true)
+		t.setMessage(i18n.T("tend does not know how to start ")+agent, true)
 		return
 	}
 	if !t.client.Supports(proto.MethodAgentSessionHandoff) {
-		t.setMessage("this server is older than handing tasks on; "+handoffCommand(t.session)+" moves it to this build", true)
+		t.setMessage(i18n.T("this server is older than handing tasks on; ")+handoffCommand(t.session)+i18n.T(" moves it to this build"), true)
 		return
 	}
 	t.mu.Lock()
@@ -70,7 +71,7 @@ func (t *tui) continueIn(pane uint64, conversation, agent string) {
 	if ws == 0 {
 		return
 	}
-	t.setMessage("reading what "+orDash(from)+" was doing…", false)
+	t.setMessage(i18n.T("reading what ")+orDash(from)+i18n.T(" was doing…"), false)
 	h, err := t.client.AgentHandoff(pane, conversation)
 	if err != nil {
 		t.setMessage(err.Error(), true)
@@ -81,7 +82,7 @@ func (t *tui) continueIn(pane uint64, conversation, agent string) {
 		Kind: capture.KindText, Source: "handoff", Title: "handoff: " + orDash(h.Title), Text: note,
 	})
 	if err != nil {
-		t.setMessage("could not put the note in the context: "+err.Error(), true)
+		t.setMessage(i18n.T("could not put the note in the context: ")+err.Error(), true)
 		return
 	}
 	tab, _, err := t.client.NewTab(ws, agent+" ← "+h.Agent, proto.PaneSpec{
@@ -91,7 +92,7 @@ func (t *tui) continueIn(pane uint64, conversation, agent string) {
 		Agent:   agent,
 	})
 	if err != nil {
-		t.setMessage(agent+" did not start: "+err.Error(), true)
+		t.setMessage(agent+i18n.T(" did not start: ")+err.Error(), true)
 		return
 	}
 	t.mu.Lock()
@@ -103,7 +104,7 @@ func (t *tui) continueIn(pane uint64, conversation, agent string) {
 		return
 	}
 	_ = t.openContext()
-	t.setMessage("the note is first in the context: once "+agent+" is ready, enter types it in for you to send", false)
+	t.setMessage(i18n.T("the note is first in the context: once ")+agent+i18n.T(" is ready, enter types it in for you to send"), false)
 }
 
 // handoffNote is what the next agent is told: the task, what was asked, the

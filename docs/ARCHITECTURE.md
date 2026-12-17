@@ -49,6 +49,7 @@ Concretely, for `internal/vt` and the render loop:
 | `internal/proto` | Client/server wire messages |
 | `internal/client` | TUI client |
 | `internal/ui` | Pure rendering |
+| `internal/i18n` | The interface's language: `T("english text")`, and the Portuguese for each |
 | `internal/explorer` | The files panel (`tend files`): tree, git, diff, search |
 | `internal/activity` | The record of what agents did: the log file, runs folded from it, git facts, export |
 | `internal/usage` | Tokens an agent's conversation spent, read from its own files, and their price |

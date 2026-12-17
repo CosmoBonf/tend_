@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"flag"
+	"github.com/auth-com-br/tend/internal/i18n"
 	"os"
 	"strings"
 	"time"
@@ -79,6 +80,7 @@ func runFiles(args []string) error {
 		cfg, err := config.LoadLenient()
 		settingsErr = err
 		ide = cfg.IDELayout()
+		i18n.Set(cfg.UI.Language)
 		dock := "right"
 		if cfg.FilesOnLeft() {
 			dock = "left"

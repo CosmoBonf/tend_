@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+
+	"github.com/auth-com-br/tend/internal/i18n"
 )
 
 // SessionOpener opens files in an editor in a tab of their own, through the
@@ -52,7 +54,7 @@ const callTimeout = 5 * time.Second
 func (o *SessionOpener) call(method string, params any) (map[string]any, error) {
 	conn, err := net.DialTimeout("unix", o.Socket, callTimeout)
 	if err != nil {
-		return nil, fmt.Errorf("the session is not answering: %w", err)
+		return nil, fmt.Errorf(i18n.T("the session is not answering: %w"), err)
 	}
 	defer conn.Close()
 	_ = conn.SetDeadline(time.Now().Add(callTimeout))
@@ -91,7 +93,7 @@ func (o *SessionOpener) call(method string, params any) (map[string]any, error) 
 // (see editorAt); a file already open is gone back to as it is.
 func (o *SessionOpener) Open(path string, line int) error {
 	if o.Socket == "" || o.Pane == "" {
-		return errors.New("nowhere to open files: not running in a tend pane")
+		return errors.New(i18n.T("nowhere to open files: not running in a tend pane"))
 	}
 	if o.CodeOn() {
 		return o.chooseCode(path, line, filepath.Dir(path), true)
@@ -110,7 +112,7 @@ func (o *SessionOpener) Open(path string, line int) error {
 	inner, _ := layout["layout"].(map[string]any)
 	ws, _ := inner["workspace_id"].(string)
 	if ws == "" {
-		return errors.New("cannot tell which space this panel is in")
+		return errors.New(i18n.T("cannot tell which space this panel is in"))
 	}
 	editor := o.Editor
 	if editor == "" && o.Choose != nil {
@@ -196,7 +198,7 @@ func (o *SessionOpener) Siblings() ([]Sibling, error) {
 // columns from the terminal being worked in; the owner asked for the tab.
 func (o *SessionOpener) Preview(path string, line int, dir string) error {
 	if o.Socket == "" || o.Pane == "" {
-		return errors.New("nowhere to preview: not running in a tend pane")
+		return errors.New(i18n.T("nowhere to preview: not running in a tend pane"))
 	}
 	if o.CodeOn() {
 		return o.chooseCode(path, line, dir, false)
@@ -221,7 +223,7 @@ func (o *SessionOpener) Preview(path string, line int, dir string) error {
 	inner, _ := layout["layout"].(map[string]any)
 	ws, _ := inner["workspace_id"].(string)
 	if ws == "" {
-		return errors.New("cannot tell which space this panel is in")
+		return errors.New(i18n.T("cannot tell which space this panel is in"))
 	}
 	created, err := o.call("tab.create", map[string]any{
 		"workspace_id": ws,
@@ -252,7 +254,7 @@ func (o *SessionOpener) Preview(path string, line int, dir string) error {
 // AddContext puts a file in the session's context buffer (context.add).
 func (o *SessionOpener) AddContext(kind, path string) error {
 	if o.Socket == "" {
-		return errors.New("not running in a tend pane")
+		return errors.New(i18n.T("not running in a tend pane"))
 	}
 	_, err := o.call("context.add", map[string]any{"kind": kind, "path": path, "source": "files"})
 	return err

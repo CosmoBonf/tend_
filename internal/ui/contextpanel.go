@@ -5,6 +5,7 @@ import (
 
 	"github.com/mattn/go-runewidth"
 
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/vt"
 )
 
@@ -82,7 +83,7 @@ func ContextLayout(v *ContextView, cols, rows int) ContextGeometry {
 	g.Detail = Rect{X: box.X + 2, Y: top, Cols: box.Cols - 4, Rows: max(box.Y+box.Rows-4-top, 0)}
 	x, y := box.X+2, box.Y+box.Rows-2
 	for i, label := range contextButtonLabels {
-		w := runewidth.StringWidth(label)
+		w := runewidth.StringWidth(i18n.T(label))
 		if ContextButton(i) == ContextClose {
 			x = box.X + box.Cols - 2 - w
 		}
@@ -132,19 +133,19 @@ func drawContextPanel(dst *vt.Grid, v *ContextView, theme Theme) {
 		return
 	}
 	right := box.X + box.Cols - 1
-	title := "CONTEXT"
-	writeString(dst, box.X+(box.Cols-len(title))/2, box.Y+1, title, withBold(theme.NotesAccent), right)
+	title := i18n.T("CONTEXT")
+	writeString(dst, box.X+(box.Cols-runewidth.StringWidth(title))/2, box.Y+1, title, withBold(theme.NotesAccent), right)
 	end := g.List.X + g.List.Cols
 
 	switch {
 	case v.Loading:
-		writeString(dst, g.List.X, g.List.Y, "reading the context…", theme.NotesSub, end)
+		writeString(dst, g.List.X, g.List.Y, i18n.T("reading the context…"), theme.NotesSub, end)
 	case len(v.Items) == 0:
-		writeString(dst, g.List.X, g.List.Y, "Nothing captured yet.", theme.Notes, end)
+		writeString(dst, g.List.X, g.List.Y, i18n.T("Nothing captured yet."), theme.Notes, end)
 		lines := []string{
-			"Add things with `tend context add`, with Add to context",
-			"on a file in the files panel, or from any tool over the",
-			"automation socket (context.add).",
+			i18n.T("Add things with `tend context add`, with Add to context"),
+			i18n.T("on a file in the files panel, or from any tool over the"),
+			i18n.T("automation socket (context.add)."),
 		}
 		for i, l := range lines {
 			writeString(dst, g.Detail.X, g.Detail.Y+i, strings.ReplaceAll(l, "`", ""), theme.NotesSub, end)
@@ -194,13 +195,13 @@ func drawContextPanel(dst *vt.Grid, v *ContextView, theme Theme) {
 	info, infoStyle := "", theme.NotesSub
 	switch {
 	case v.ClearArmed:
-		info, infoStyle = "Clear again empties the whole context", withBold(theme.Notes)
+		info, infoStyle = i18n.T("Clear again empties the whole context"), withBold(theme.Notes)
 	case v.Message != "":
 		info = v.Message
 	case v.Target != "":
-		info = "Send types it into " + v.Target + " · c copy · s send · S send all · x remove"
+		info = i18n.T("Send types it into ") + v.Target + " · " + i18n.T("c copy · s send · S send all · x remove")
 	default:
-		info = "no pane to send to in this tab"
+		info = i18n.T("no pane to send to in this tab")
 	}
 	writeString(dst, box.X+2, infoY, truncate(info, box.Cols-4), infoStyle, right)
 	for i, r := range g.Buttons {
@@ -208,6 +209,6 @@ func drawContextPanel(dst *vt.Grid, v *ContextView, theme Theme) {
 		if (ContextButton(i) == ContextSend || ContextButton(i) == ContextSendAll) && v.Target == "" || len(v.Items) == 0 && ContextButton(i) != ContextClose {
 			style = theme.NotesSub
 		}
-		writeString(dst, r.X, r.Y, contextButtonLabels[i], style, right)
+		writeString(dst, r.X, r.Y, i18n.T(contextButtonLabels[i]), style, right)
 	}
 }

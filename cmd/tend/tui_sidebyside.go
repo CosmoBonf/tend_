@@ -3,6 +3,7 @@ package main
 import (
 	"unicode/utf8"
 
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/proto"
 	"github.com/auth-com-br/tend/internal/ui"
 )
@@ -42,7 +43,7 @@ func (t *tui) sideBySideFrameLocked() *ui.SideBySide {
 // openSideBySide puts the popup up, to bring a connection beside target.
 func (t *tui) openSideBySide(target uint64) {
 	if !t.serverKnows(proto.MethodPaneMove) {
-		t.setMessage("side by side needs the new server: run tend handoff", true)
+		t.setMessage(i18n.T("side by side needs the new server: run tend handoff"), true)
 		return
 	}
 	t.mu.Lock()
@@ -51,7 +52,7 @@ func (t *tui) openSideBySide(target uint64) {
 	}
 	if _, _, ok := t.paneWhereLocked(target); !ok {
 		t.mu.Unlock()
-		t.setMessage("side by side: no pane in view to put things beside", true)
+		t.setMessage(i18n.T("side by side: no pane in view to put things beside"), true)
 		return
 	}
 	t.sideBySide = &sideBySideState{target: target, popup: ui.SideBySide{
@@ -80,12 +81,12 @@ func (t *tui) sideBySideSSHLocked(target uint64) []ui.SideBySideEntry {
 	for _, c := range t.ssh.store.Connections {
 		// The name alone, as the ssh list shows it: the owner asked for no
 		// group, host or user beside it.
-		e := ui.SideBySideEntry{Label: c.Name, Status: "connect", SSH: c.ID}
+		e := ui.SideBySideEntry{Label: c.Name, Status: i18n.T("connect"), SSH: c.ID}
 		if o, open := t.sshOpenLocked(c.ID); open {
 			if _, tab, _ := t.paneWhereLocked(o.pane); tab == here {
 				continue
 			}
-			e.Status, e.Pane = "● open", o.pane
+			e.Status, e.Pane = i18n.T("● open"), o.pane
 		}
 		out = append(out, e)
 	}
@@ -247,7 +248,7 @@ func (t *tui) openSSHBeside(id string, target uint64, below bool) (uint64, error
 		return 0, nil
 	}
 	if c.Password != "" && remote {
-		t.setMessage(c.Name+": a saved password works in a session on this machine only", true)
+		t.setMessage(c.Name+i18n.T(": a saved password works in a session on this machine only"), true)
 		return 0, nil
 	}
 	dir := "columns"
@@ -275,7 +276,7 @@ func (t *tui) openSSHBeside(id string, target uint64, below bool) (uint64, error
 // beside it, and goes there: the way back from "side by side...".
 func (t *tui) sendToNewTab(pane uint64) error {
 	if !t.serverKnows(proto.MethodPaneBreak) {
-		t.setMessage("send to new tab needs the new server: run tend handoff", true)
+		t.setMessage(i18n.T("send to new tab needs the new server: run tend handoff"), true)
 		return nil
 	}
 	t.mu.Lock()
@@ -298,7 +299,7 @@ func (t *tui) sendToNewTab(pane uint64) error {
 	t.mu.Unlock()
 	tab, err := t.client.BreakPane(pane, name)
 	if err != nil {
-		t.setMessage("send to new tab: "+refusalText(err), true)
+		t.setMessage(i18n.T("send to new tab: ")+refusalText(err), true)
 		return nil
 	}
 	t.mu.Lock()

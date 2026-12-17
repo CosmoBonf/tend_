@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/auth-com-br/tend/internal/explorer"
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/proto"
 	"github.com/auth-com-br/tend/internal/session"
 	"github.com/auth-com-br/tend/internal/ui"
@@ -277,7 +278,7 @@ func (t *tui) closePage(pane uint64, byKey bool) (bool, error) {
 	if page == 0 && byKey && at.Agent != "" && at.Running && !asked {
 		t.closeAsked, t.closeAskedAt = pane, time.Now()
 		t.mu.Unlock()
-		t.setMessage("this closes "+at.Agent+": press again to close it", true)
+		t.setMessage(i18n.T("this closes ")+at.Agent+i18n.T(": press again to close it"), true)
 		return true, nil
 	}
 	t.mu.Unlock()
@@ -285,13 +286,13 @@ func (t *tui) closePage(pane uint64, byKey bool) (bool, error) {
 	case page == 0:
 		return false, nil
 	case strings.HasPrefix(title, explorer.CodeEditing):
-		t.setMessage("a file is open in the editor: save and leave it first", true)
+		t.setMessage(i18n.T("a file is open in the editor: save and leave it first"), true)
 		t.focusPane(page)
 		return true, nil
 	case title != explorer.CodeTitle:
 		return true, t.client.SendInput(page, []byte(explorer.CloseSequence()))
 	case byKey:
-		t.setMessage("no file open here: right-click, close pane gives its room away", false)
+		t.setMessage(i18n.T("no file open here: right-click, close pane gives its room away"), false)
 		return true, nil
 	}
 	return false, nil

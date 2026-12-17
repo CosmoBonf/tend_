@@ -7,6 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/proto"
 	"github.com/auth-com-br/tend/internal/ui"
 )
@@ -66,7 +67,7 @@ func (t *tui) closeMCPManager() {
 // where it was; message, when set, is said once it is done.
 func (t *tui) loadMCP(message string) {
 	if !t.client.Supports(proto.MethodMCPList) {
-		t.mcpSay("this server is older than the MCP manager; "+handoffCommand(t.session)+" moves it to this build", true)
+		t.mcpSay(i18n.T("this server is older than the MCP manager; ")+handoffCommand(t.session)+i18n.T(" moves it to this build"), true)
 		return
 	}
 	list, err := t.client.MCPList()
@@ -82,7 +83,7 @@ func (t *tui) loadMCP(message string) {
 	}
 	v.Loading = false
 	if err != nil {
-		v.Message, v.Alert = "could not read the agents' servers: "+refusalText(err), true
+		v.Message, v.Alert = i18n.T("could not read the agents' servers: ")+refusalText(err), true
 		return
 	}
 	st.list = list
@@ -110,7 +111,7 @@ func mcpSummary(list proto.MCPListResult) string {
 	for _, e := range list.Entries {
 		keys[strings.ToLower(e.Name)] = true
 	}
-	s := itoaInt(len(keys)) + " servers in " + itoaInt(len(mcpColumns(list))) + " agents (global settings; a project's own are not shown)"
+	s := itoaInt(len(keys)) + i18n.T(" servers in ") + itoaInt(len(mcpColumns(list))) + i18n.T(" agents (global settings; a project's own are not shown)")
 	for _, a := range list.Agents {
 		if a.Error != "" {
 			s = a.Name + ": " + a.Error
@@ -422,7 +423,7 @@ func (t *tui) mcpToggle() {
 	}
 	if agent == "" {
 		t.mu.Unlock()
-		t.mcpSay("move to an agent's column (← →) to switch the server there", false)
+		t.mcpSay(i18n.T("move to an agent's column (← →) to switch the server there"), false)
 		return
 	}
 	st := t.mcp
@@ -439,7 +440,7 @@ func (t *tui) mcpToggle() {
 	case has:
 		on := !e.Enabled
 		if e.Reason != "" && on {
-			t.mcpSay(e.Reason+"; tend does not change that", true)
+			t.mcpSay(e.Reason+i18n.T("; tend does not change that"), true)
 			return
 		}
 		go func() {
@@ -448,19 +449,19 @@ func (t *tui) mcpToggle() {
 				t.mcpSay(refusalText(err), true)
 				return
 			}
-			state := "off"
+			state := i18n.T("off")
 			if on {
-				state = "on"
+				state = i18n.T("on")
 			}
-			t.loadMCP(e.Name + " is " + state + " in " + agent + " — it takes effect in " + agent + "'s next session")
+			t.loadMCP(e.Name + i18n.T(" is ") + state + i18n.T(" in ") + agent + i18n.T(" — it takes effect in ") + agent + i18n.T("'s next session"))
 		}()
 	case from.Name != "":
-		t.mcpAsk("copy "+from.Name+" from "+from.Agent+" into "+agent+"?", func() error {
+		t.mcpAsk(i18n.T("copy ")+from.Name+i18n.T(" from ")+from.Agent+i18n.T(" into ")+agent+"?", func() error {
 			res, err := t.client.MCPAdd(proto.MCPAddParams{Name: from.Name, Agents: []string{agent}, From: &proto.MCPRef{Agent: from.Agent, Name: from.Name}})
 			if err != nil {
 				return err
 			}
-			t.loadMCP(mcpWriteText("copied "+from.Name+" into", res))
+			t.loadMCP(mcpWriteText(i18n.T("copied ")+from.Name+i18n.T(" into"), res))
 			return nil
 		})
 	}
@@ -485,15 +486,15 @@ func (t *tui) mcpRemove() {
 	}
 	t.mu.Unlock()
 	if len(agents) == 0 {
-		t.mcpSay(agent+" does not have this server", false)
+		t.mcpSay(agent+i18n.T(" does not have this server"), false)
 		return
 	}
-	t.mcpAsk("remove "+name+" from "+strings.Join(agents, ", ")+"? (a backup of each file is kept)", func() error {
+	t.mcpAsk(i18n.T("remove ")+name+i18n.T(" from ")+strings.Join(agents, ", ")+i18n.T("? (a backup of each file is kept)"), func() error {
 		res, err := t.client.MCPRemove(name, agents)
 		if err != nil {
 			return err
 		}
-		t.loadMCP(mcpWriteText("removed "+name+" from", res))
+		t.loadMCP(mcpWriteText(i18n.T("removed ")+name+i18n.T(" from"), res))
 		return nil
 	})
 }
@@ -502,7 +503,7 @@ func (t *tui) mcpRemove() {
 func mcpWriteText(did string, res proto.MCPWriteResult) string {
 	var parts []string
 	if len(res.Done) > 0 {
-		parts = append(parts, did+" "+strings.Join(res.Done, ", ")+" — it takes effect in their next sessions")
+		parts = append(parts, did+" "+strings.Join(res.Done, ", ")+i18n.T(" — it takes effect in their next sessions"))
 	}
 	for agent, why := range res.Failed {
 		parts = append(parts, agent+": "+why)
@@ -542,7 +543,7 @@ func (t *tui) mcpTestRow(row int) {
 		t.mu.Unlock()
 		return
 	}
-	v.Rows[row].Test, v.Rows[row].TestState = "testing…", "running"
+	v.Rows[row].Test, v.Rows[row].TestState = i18n.T("testing…"), "running"
 	t.dirty = true
 	t.mu.Unlock()
 	t.wakeUp()
@@ -610,11 +611,11 @@ func (t *tui) mcpDetail() {
 		if !has {
 			continue
 		}
-		state := "on"
+		state := i18n.T("on")
 		if !e.Enabled {
-			state = "off"
+			state = i18n.T("off")
 			if e.Via == "stash" {
-				state += " (kept by tend until it is turned on)"
+				state += i18n.T(" (kept by tend until it is turned on)")
 			}
 		}
 		if e.Reason != "" {
@@ -626,20 +627,20 @@ func (t *tui) mcpDetail() {
 				path = a.Path
 			}
 		}
-		lines = append(lines, id+" · "+e.Name+" · "+state, "  file: "+tildeHome(path), "  "+e.Transport+": "+mcpTarget(e))
+		lines = append(lines, id+" · "+e.Name+" · "+state, i18n.T("  file: ")+tildeHome(path), "  "+e.Transport+": "+mcpTarget(e))
 		if len(e.EnvKeys) > 0 {
-			lines = append(lines, "  env: "+strings.Join(e.EnvKeys, ", "))
+			lines = append(lines, i18n.T("  env: ")+strings.Join(e.EnvKeys, ", "))
 		}
 		if len(e.HeaderKeys) > 0 {
-			lines = append(lines, "  headers: "+strings.Join(e.HeaderKeys, ", "))
+			lines = append(lines, i18n.T("  headers: ")+strings.Join(e.HeaderKeys, ", "))
 		}
 		if len(e.Extras) > 0 {
-			lines = append(lines, "  also: "+strings.Join(e.Extras, ", "))
+			lines = append(lines, i18n.T("  also: ")+strings.Join(e.Extras, ", "))
 		}
 		lines = append(lines, "")
 	}
 	if r, ok := st.tests[key]; ok {
-		lines = append(lines, "test: "+r[0])
+		lines = append(lines, i18n.T("test: ")+r[0])
 	}
 	v.Detail = lines
 	t.dirty = true
@@ -683,12 +684,12 @@ func (t *tui) mcpAddKey(key string) {
 		v.Adding = false
 		t.mu.Unlock()
 		where := strings.Join(targets, ", ")
-		t.mcpAsk("add "+name+" ("+def.Transport+") to "+where+"?", func() error {
+		t.mcpAsk(i18n.T("add ")+name+" ("+def.Transport+i18n.T(") to ")+where+"?", func() error {
 			res, err := t.client.MCPAdd(proto.MCPAddParams{Name: name, Agents: targets, Def: &def})
 			if err != nil {
 				return err
 			}
-			t.loadMCP(mcpWriteText("added "+name+" to", res))
+			t.loadMCP(mcpWriteText(i18n.T("added ")+name+i18n.T(" to"), res))
 			return nil
 		})
 	case len(key) >= 1 && (key[0] >= 0x20 && key[0] != 0x7f || key[0] >= 0x80) && utf8.ValidString(key):
@@ -713,14 +714,14 @@ func parseMCPSpec(line string) (string, proto.MCPDef, error) {
 		return "", proto.MCPDef{}, err
 	}
 	if len(words) < 2 {
-		return "", proto.MCPDef{}, errors.New("give a name, then a URL or -- and a command")
+		return "", proto.MCPDef{}, errors.New(i18n.T("give a name, then a URL or -- and a command"))
 	}
 	name, rest := words[0], words[1:]
 	def := proto.MCPDef{Transport: "stdio"}
 	if rest[0] == "sse" || rest[0] == "http" {
 		def.Transport, rest = rest[0], rest[1:]
 		if len(rest) == 0 {
-			return "", def, fmt.Errorf("%s needs a URL", def.Transport)
+			return "", def, fmt.Errorf(i18n.T("%s needs a URL"), def.Transport)
 		}
 	}
 	if strings.Contains(rest[0], "://") {
@@ -730,11 +731,11 @@ func parseMCPSpec(line string) (string, proto.MCPDef, error) {
 		def.URL, rest = rest[0], rest[1:]
 		for len(rest) > 0 {
 			if rest[0] != "-H" || len(rest) < 2 {
-				return "", def, fmt.Errorf("after the URL only -H 'Name: value' is understood, not %q", rest[0])
+				return "", def, fmt.Errorf(i18n.T("after the URL only -H 'Name: value' is understood, not %q"), rest[0])
 			}
 			k, val, ok := strings.Cut(rest[1], ":")
 			if !ok {
-				return "", def, fmt.Errorf("a header is Name: value, not %q", rest[1])
+				return "", def, fmt.Errorf(i18n.T("a header is Name: value, not %q"), rest[1])
 			}
 			if def.Headers == nil {
 				def.Headers = map[string]string{}
@@ -745,7 +746,7 @@ func parseMCPSpec(line string) (string, proto.MCPDef, error) {
 		return name, def, nil
 	}
 	if def.Transport != "stdio" {
-		return "", def, fmt.Errorf("%s needs a URL", def.Transport)
+		return "", def, fmt.Errorf(i18n.T("%s needs a URL"), def.Transport)
 	}
 	for len(rest) > 0 {
 		if rest[0] == "--" {
@@ -763,7 +764,7 @@ func parseMCPSpec(line string) (string, proto.MCPDef, error) {
 		rest = rest[1:]
 	}
 	if len(rest) == 0 {
-		return "", def, errors.New("no command to start")
+		return "", def, errors.New(i18n.T("no command to start"))
 	}
 	def.Command, def.Args = rest[0], rest[1:]
 	return name, def, nil
@@ -811,7 +812,7 @@ func shellWords(line string) ([]string, error) {
 		}
 	}
 	if quote != 0 {
-		return nil, errors.New("a quote is not closed")
+		return nil, errors.New(i18n.T("a quote is not closed"))
 	}
 	if inWord {
 		words = append(words, cur.String())
@@ -823,7 +824,7 @@ func shellWords(line string) ([]string, error) {
 func (t *tui) mcpHelp() {
 	t.mu.Lock()
 	if v := t.mcpMgr; v != nil {
-		v.Detail = ui.MCPHelp
+		v.Detail = i18n.Lines(ui.MCPHelp)
 		v.Adding, v.Confirm = false, ""
 		t.dirty = true
 	}
@@ -859,24 +860,24 @@ func (t *tui) mcpRowMenu(x, y int) {
 		e, has := st.entries[key][id]
 		switch {
 		case has && e.Enabled:
-			items = append(items, ui.MenuItem{Label: "turn off in " + id, Action: ui.MenuMCPDo, Arg: "off:" + id})
+			items = append(items, ui.MenuItem{Label: i18n.T("turn off in ") + id, Action: ui.MenuMCPDo, Arg: "off:" + id})
 		case has:
-			items = append(items, ui.MenuItem{Label: "turn on in " + id, Action: ui.MenuMCPDo, Arg: "on:" + id})
+			items = append(items, ui.MenuItem{Label: i18n.T("turn on in ") + id, Action: ui.MenuMCPDo, Arg: "on:" + id})
 		case any:
-			items = append(items, ui.MenuItem{Label: "copy into " + id, Action: ui.MenuMCPDo, Arg: "copy:" + id})
+			items = append(items, ui.MenuItem{Label: i18n.T("copy into ") + id, Action: ui.MenuMCPDo, Arg: "copy:" + id})
 		}
 		if has {
-			removes = append(removes, ui.MenuItem{Label: "remove from " + id, Action: ui.MenuMCPDo, Arg: "remove:" + id})
+			removes = append(removes, ui.MenuItem{Label: i18n.T("remove from ") + id, Action: ui.MenuMCPDo, Arg: "remove:" + id})
 		}
 	}
 	items = append(items,
-		ui.MenuItem{Label: "test it", Action: ui.MenuMCPDo, Arg: "test:"},
-		ui.MenuItem{Label: "details", Action: ui.MenuMCPDo, Arg: "details:"})
+		ui.MenuItem{Label: i18n.T("test it"), Action: ui.MenuMCPDo, Arg: "test:"},
+		ui.MenuItem{Label: i18n.T("details"), Action: ui.MenuMCPDo, Arg: "details:"})
 	items = append(items, removes...)
 	if len(removes) > 1 {
-		items = append(items, ui.MenuItem{Label: "remove from every agent", Action: ui.MenuMCPDo, Arg: "remove:"})
+		items = append(items, ui.MenuItem{Label: i18n.T("remove from every agent"), Action: ui.MenuMCPDo, Arg: "remove:"})
 	}
-	items = append(items, ui.MenuItem{Label: "add a new server...", Action: ui.MenuMCPDo, Arg: "add:"})
+	items = append(items, ui.MenuItem{Label: i18n.T("add a new server..."), Action: ui.MenuMCPDo, Arg: "add:"})
 	t.mu.Unlock()
 	t.openMenu(ui.Menu{Title: name, Items: items, X: x, Y: y})
 }

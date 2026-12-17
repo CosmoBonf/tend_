@@ -9,6 +9,7 @@ package config
 
 import (
 	"fmt"
+	"github.com/auth-com-br/tend/internal/i18n"
 	"os"
 	"path/filepath"
 	"sort"
@@ -558,6 +559,19 @@ type UI struct {
 	// "ide", tend's own after VS Code: the files panel at the top of the
 	// left column and the spaces, each with its agents, under it.
 	Layout string `toml:"layout"`
+	// Language is the one tend's own words are in: "en", the default, or
+	// "pt-BR" (internal/i18n). It is the client's and the files panel's;
+	// the command line and the server speak English.
+	Language string `toml:"language"`
+}
+
+// Language is the code of the interface's language.
+func (c Config) Language() string {
+	code, _ := i18n.Canonical(c.UI.Language)
+	if code == "" {
+		return i18n.English
+	}
+	return code
 }
 
 // IDELayout is whether the screen is divided as an editor's is.
@@ -859,6 +873,9 @@ func (c Config) validate() error {
 	default:
 		return fmt.Errorf("ui.layout is %q; use \"classic\" or \"ide\"", c.UI.Layout)
 	}
+	if _, ok := i18n.Canonical(c.UI.Language); !ok {
+		return fmt.Errorf("ui.language is %q; use \"en\" or \"pt-BR\"", c.UI.Language)
+	}
 	if err := checkTabBar(c.UI.TabBarRight); err != nil {
 		return err
 	}
@@ -1049,6 +1066,9 @@ prefix = "ctrl+b"
 scrollback = 5000
 
 [ui]
+# The language of the interface: "en", or "pt-BR" for Portuguese.
+# language = "en"
+
 # Click to focus a pane, drag a divider to resize, scroll to look back.
 mouse = true
 # The wheel the other way, everywhere: for a wheel or touchpad that reaches

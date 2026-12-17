@@ -5,6 +5,7 @@ import (
 
 	"github.com/mattn/go-runewidth"
 
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/vt"
 )
 
@@ -58,10 +59,10 @@ func ReleaseNotesLayout(cols, rows int) (NotesGeometry, bool) {
 	if w-2 < 20 || h-2 < 8 {
 		return g, false
 	}
-	const button = " esc close "
+	button := i18n.T(" esc close ")
 	bw := runewidth.StringWidth(button)
 	g.Close = Rect{X: box.X + box.Cols - 2 - bw, Y: box.Y + 1, Cols: bw, Rows: 1}
-	const update = " u update now "
+	update := i18n.T(" u update now ")
 	uw := runewidth.StringWidth(update)
 	g.Update = Rect{X: g.Close.X - 1 - uw, Y: box.Y + 1, Cols: uw, Rows: 1}
 	// Two header rows and a blank, then the body; the footer and a blank
@@ -95,7 +96,7 @@ func notesBody(v *ReleaseNotesView, width int, theme Theme) []notesLine {
 	var out []notesLine
 	if v.Newer {
 		out = append(out,
-			notesLine{spans: []notesSpan{{" ", theme.Notes}, {"●", theme.NotesAccent}, {" update ready", withBold(theme.Notes)}}, fill: theme.Notes},
+			notesLine{spans: []notesSpan{{" ", theme.Notes}, {"●", theme.NotesAccent}, {i18n.T(" update ready"), withBold(theme.Notes)}}, fill: theme.Notes},
 		)
 		// How to install it wraps as the notes do: it is a sentence, and
 		// cut at the panel's edge it lost the command it names.
@@ -222,15 +223,15 @@ func drawReleaseNotes(dst *vt.Grid, v *ReleaseNotesView, theme Theme) {
 	}
 	right := box.X + box.Cols - 1
 	writeString(dst, box.X+2, box.Y+1, truncate("v"+strings.TrimPrefix(v.Version, "v"), g.Update.X-box.X-3), withBold(theme.Notes), g.Update.X)
-	subtitle := "what's new in this release"
+	subtitle := i18n.T("what's new in this release")
 	if v.Newer {
-		subtitle = "update ready"
+		subtitle = i18n.T("update ready")
 	}
 	writeString(dst, box.X+2, box.Y+2, truncate(subtitle, box.Cols-4), theme.NotesSub, right)
-	writeString(dst, g.Close.X, g.Close.Y, " esc close ", theme.NotesButton, right)
+	writeString(dst, g.Close.X, g.Close.Y, i18n.T(" esc close "), theme.NotesButton, right)
 	if v.Newer {
 		// tend's own: herdr says how to update; this does it, asked.
-		writeString(dst, g.Update.X, g.Update.Y, " u update now ", theme.NotesButton, right)
+		writeString(dst, g.Update.X, g.Update.Y, i18n.T(" u update now "), theme.NotesButton, right)
 	}
 
 	lines := notesBody(v, g.Body.Cols, theme)
@@ -261,8 +262,8 @@ func drawReleaseNotes(dst *vt.Grid, v *ReleaseNotesView, theme Theme) {
 		}
 	}
 
-	footer := []notesSpan{{" scroll ", theme.NotesSub}, {"wheel ↑↓", theme.NotesAccent}, {"  ·  ", theme.NotesSub},
-		{"close", theme.NotesSub}, {" esc / enter ", theme.NotesAccent}}
+	footer := []notesSpan{{i18n.T(" scroll "), theme.NotesSub}, {i18n.T("wheel ↑↓"), theme.NotesAccent}, {"  ·  ", theme.NotesSub},
+		{i18n.T("close"), theme.NotesSub}, {i18n.T(" esc / enter "), theme.NotesAccent}}
 	x := box.X + 1
 	for _, sp := range footer {
 		x = writeString(dst, x, box.Y+box.Rows-2, sp.text, sp.style, right)

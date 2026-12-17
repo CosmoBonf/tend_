@@ -5,6 +5,7 @@ import (
 
 	"github.com/mattn/go-runewidth"
 
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/vt"
 )
 
@@ -156,7 +157,7 @@ func drawFolderPick(dst *vt.Grid, p FolderPick, theme Theme) {
 
 	writeString(dst, inner.X+1, inner.Y, truncate(p.Title, inner.Cols-2), bold, limit)
 	writeString(dst, inner.X+1, inner.Y+1, ellipsizeLeft(p.Path, inner.Cols-2), theme.MenuTitle, limit)
-	filter, style := " type to filter · . for hidden", dim
+	filter, style := i18n.T(" type to filter · . for hidden"), dim
 	if p.Query != "" {
 		filter, style = " / "+p.Query, theme.Menu
 	}
@@ -173,7 +174,7 @@ func drawFolderPick(dst *vt.Grid, p FolderPick, theme Theme) {
 		label := ""
 		switch row.Kind {
 		case FolderUse:
-			label, style = " ✓ use this folder", theme.MenuTitle
+			label, style = i18n.T(" ✓ use this folder"), theme.MenuTitle
 		case FolderUp:
 			label = " ↑ .."
 		case FolderDir:
@@ -186,14 +187,14 @@ func drawFolderPick(dst *vt.Grid, p FolderPick, theme Theme) {
 		writeString(dst, body.X, y, truncate(label, body.Cols), style, limit)
 	}
 	if len(all) == 1 && p.Parent == "" && len(p.Dirs) == 0 && !p.Loading {
-		writeString(dst, body.X, body.Y+1, " no folders here", dim, limit)
+		writeString(dst, body.X, body.Y+1, i18n.T(" no folders here"), dim, limit)
 	}
 
 	switch {
 	case p.Loading:
-		writeString(dst, inner.X, inner.Y+inner.Rows-2, " reading…", theme.BorderFocused, limit)
+		writeString(dst, inner.X, inner.Y+inner.Rows-2, i18n.T(" reading…"), theme.BorderFocused, limit)
 	case p.Error != "":
 		writeString(dst, inner.X, inner.Y+inner.Rows-2, " "+truncate(p.Error, inner.Cols-2), theme.Blocked, limit)
 	}
-	writeString(dst, inner.X, inner.Y+inner.Rows-1, " click or ↵ open · ← up · esc cancel", dim, limit)
+	writeString(dst, inner.X, inner.Y+inner.Rows-1, i18n.T(" click or ↵ open · ← up · esc cancel"), dim, limit)
 }

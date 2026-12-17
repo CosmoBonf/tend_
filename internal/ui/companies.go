@@ -5,6 +5,7 @@ import (
 
 	"github.com/mattn/go-runewidth"
 
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/vt"
 )
 
@@ -120,11 +121,11 @@ func CompaniesLayout(v *CompaniesView, cols, rows int) CompaniesGeometry {
 	}
 	x := box.X + 2
 	for _, label := range labels {
-		r := Rect{X: x, Y: bottom, Cols: runewidth.StringWidth(label), Rows: 1}
+		r := Rect{X: x, Y: bottom, Cols: runewidth.StringWidth(i18n.T(label)), Rows: 1}
 		g.Buttons = append(g.Buttons, r)
 		x += r.Cols + 1
 	}
-	cw := runewidth.StringWidth(companiesClose)
+	cw := runewidth.StringWidth(i18n.T(companiesClose))
 	g.Close = Rect{X: box.X + box.Cols - 2 - cw, Y: bottom, Cols: cw, Rows: 1}
 	return g
 }
@@ -182,7 +183,7 @@ func CompanyLabel(name string, any bool, width int) string {
 	case name != "":
 		return "◆ " + truncate(name, max(width, 2))
 	case any:
-		return "◇ all"
+		return i18n.T("◇ all")
 	}
 	return "◇"
 }
@@ -202,11 +203,11 @@ func drawCompanies(dst *vt.Grid, v *CompaniesView, theme Theme) {
 	}
 	right := box.X + box.Cols - 1
 	listEnd := g.List.X + g.List.Cols
-	title := "COMPANIES"
-	subtitle := "what the sidebar shows: a company's spaces, or all of them"
+	title := i18n.T("COMPANIES")
+	subtitle := i18n.T("what the sidebar shows: a company's spaces, or all of them")
 	if v.Choosing != 0 {
-		title = "SPACES OF " + v.ChoosingName
-		subtitle = "ticked spaces are shown while this company is chosen"
+		title = i18n.T("SPACES OF ") + v.ChoosingName
+		subtitle = i18n.T("ticked spaces are shown while this company is chosen")
 	}
 	title = truncate(title, box.Cols-4)
 	writeString(dst, box.X+(box.Cols-runewidth.StringWidth(title))/2, box.Y+1, title, withBold(theme.NotesAccent), right)
@@ -215,7 +216,7 @@ func drawCompanies(dst *vt.Grid, v *CompaniesView, theme Theme) {
 	top := companiesTop(v, g)
 	if v.Choosing != 0 {
 		if len(v.Spaces) == 0 {
-			writeString(dst, g.List.X, g.List.Y, "no spaces in this session yet", theme.NotesSub, listEnd)
+			writeString(dst, g.List.X, g.List.Y, i18n.T("no spaces in this session yet"), theme.NotesSub, listEnd)
 		}
 		for line := 0; line < g.List.Rows && top+line < len(v.Spaces); line++ {
 			i := top + line
@@ -251,14 +252,14 @@ func drawCompanies(dst *vt.Grid, v *CompaniesView, theme Theme) {
 			}
 			name, style := e.Name, base
 			if e.ID == 0 {
-				name, style = "all spaces", sub
+				name, style = i18n.T("all spaces"), sub
 				if i == v.Cursor {
 					style = base
 				}
 			}
-			info := fmt.Sprintf("%d space%s", e.Spaces, plural(e.Spaces))
+			info := fmt.Sprintf(i18n.T("%d space%s"), e.Spaces, plural(e.Spaces))
 			if e.Waiting > 0 {
-				info = fmt.Sprintf("%d waiting · %s", e.Waiting, info)
+				info = fmt.Sprintf(i18n.T("%d waiting · %s"), e.Waiting, info)
 			}
 			infoX := listEnd - runewidth.StringWidth(info)
 			writeString(dst, g.List.X+2, y, truncate(name, max(infoX-g.List.X-4, 4)), style, infoX)
@@ -273,28 +274,28 @@ func drawCompanies(dst *vt.Grid, v *CompaniesView, theme Theme) {
 	msgY, hintY := box.Y+box.Rows-4, box.Y+box.Rows-3
 	switch {
 	case v.Naming != CompanyNamingNone:
-		label := "new company: "
+		label := i18n.T("new company: ")
 		if v.Naming == CompanyNamingRename {
-			label = "rename to: "
+			label = i18n.T("rename to: ")
 		}
 		x := writeString(dst, box.X+2, msgY, label, theme.NotesSub, right)
 		x = writeString(dst, x, msgY, truncateLeft(v.Input, box.Cols-6-runewidth.StringWidth(label)), withBold(theme.Notes), right)
 		setCell(dst, x, msgY, ' ', theme.NotesButton)
-		writeString(dst, box.X+2, hintY, "enter saves · esc cancels", theme.NotesSub, right)
+		writeString(dst, box.X+2, hintY, i18n.T("enter saves · esc cancels"), theme.NotesSub, right)
 	case v.Confirm:
 		name := ""
 		if v.Cursor < len(v.Entries) {
 			name = v.Entries[v.Cursor].Name
 		}
-		writeString(dst, box.X+2, msgY, truncate(fmt.Sprintf("delete %s? its spaces stay, only the company goes", name), box.Cols-4), withBold(theme.Notes), right)
-		writeString(dst, box.X+2, hintY, "enter deletes · esc cancels", theme.NotesSub, right)
+		writeString(dst, box.X+2, msgY, truncate(fmt.Sprintf(i18n.T("delete %s? its spaces stay, only the company goes"), name), box.Cols-4), withBold(theme.Notes), right)
+		writeString(dst, box.X+2, hintY, i18n.T("enter deletes · esc cancels"), theme.NotesSub, right)
 	default:
 		if v.Message != "" {
 			writeString(dst, box.X+2, msgY, truncate(v.Message, box.Cols-4), theme.NotesSub, right)
 		}
-		hint := "↑↓ move · enter switch · n new · r rename · s spaces · d delete · esc"
+		hint := i18n.T("↑↓ move · enter switch · n new · r rename · s spaces · d delete · esc")
 		if v.Choosing != 0 {
-			hint = "↑↓ move · space or enter ticks · esc back to the companies"
+			hint = i18n.T("↑↓ move · space or enter ticks · esc back to the companies")
 		}
 		writeString(dst, box.X+2, hintY, truncate(hint, box.Cols-4), theme.NotesSub, right)
 	}
@@ -303,9 +304,9 @@ func drawCompanies(dst *vt.Grid, v *CompaniesView, theme Theme) {
 		labels = CompanySpaceButtons
 	}
 	for i, r := range g.Buttons {
-		writeString(dst, r.X, r.Y, labels[i], theme.NotesAccent, right)
+		writeString(dst, r.X, r.Y, i18n.T(labels[i]), theme.NotesAccent, right)
 	}
-	writeString(dst, g.Close.X, g.Close.Y, companiesClose, theme.NotesAccent, right)
+	writeString(dst, g.Close.X, g.Close.Y, i18n.T(companiesClose), theme.NotesAccent, right)
 }
 
 func fillLine(dst *vt.Grid, from, to, y int, style vt.Style) {

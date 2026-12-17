@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/auth-com-br/tend/internal/i18n"
 )
 
 // The code pane: in the "ide" layout ([ui] layout) a file is shown between
@@ -85,7 +87,7 @@ type tabPane struct {
 // tabPanes lists the other panes of the panel's tab.
 func (o *SessionOpener) tabPanes() ([]tabPane, error) {
 	if o.Socket == "" || o.Pane == "" {
-		return nil, errors.New("not running in a tend pane")
+		return nil, errors.New(i18n.T("not running in a tend pane"))
 	}
 	res, err := o.call("pane.list", map[string]any{})
 	if err != nil {
@@ -99,7 +101,7 @@ func (o *SessionOpener) tabPanes() ([]tabPane, error) {
 		}
 	}
 	if tab == "" {
-		return nil, errors.New("this pane is in no tab the session lists")
+		return nil, errors.New(i18n.T("this pane is in no tab the session lists"))
 	}
 	var out []tabPane
 	for _, raw := range panes {
@@ -257,7 +259,7 @@ func (o *SessionOpener) openCode(panes []tabPane, path string, line int, dir str
 	made, _ := created["pane"].(map[string]any)
 	code, _ := made["pane_id"].(string)
 	if code == "" {
-		return "", errors.New("the session did not say which pane it opened")
+		return "", errors.New(i18n.T("the session did not say which pane it opened"))
 	}
 	// Named at once rather than when the program in it first does, so a
 	// second file chosen meanwhile finds it.
@@ -439,10 +441,10 @@ func (m *Model) watchChanges() {
 	shown, err := coder.ShowChanged(path, line, m.tree.Root)
 	switch {
 	case shown && err == nil:
-		m.say("changed: "+rel, false)
+		m.say(i18n.T("changed: ")+rel, false)
 	case errors.Is(err, ErrEditing):
 		// Said and not shown: what is on screen is the user's.
-		m.say("changed, not opened: "+rel, false)
+		m.say(i18n.T("changed, not opened: ")+rel, false)
 	case err != nil:
 		m.fail(err)
 	}

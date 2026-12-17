@@ -1,9 +1,11 @@
 package explorer
 
 import (
+	"github.com/mattn/go-runewidth"
 	"strconv"
 	"strings"
 
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/vt"
 )
 
@@ -110,7 +112,7 @@ func (g Git) StashDrop(ref string) error {
 
 func (m *Model) openHistory(kind historyKind, file string) {
 	if m.git.Top == "" {
-		m.say("not a git repository", true)
+		m.say(i18n.T("not a git repository"), true)
 		return
 	}
 	h := history{kind: kind, file: file}
@@ -176,23 +178,23 @@ func (m *Model) historyKey(k Key) {
 			return
 		}
 		m.mode = modeList
-		m.say("applied "+e.ref, false)
+		m.say(i18n.T("applied ")+e.ref, false)
 		m.Refresh()
 	case "d":
 		e, ok := selected()
 		if !ok || h.kind != histStashes {
 			return
 		}
-		m.ask("drop "+e.ref+" ("+e.subject+")? type yes", "", func(m *Model, input string) {
+		m.ask(i18n.T("drop ")+e.ref+" ("+e.subject+i18n.T(")? type yes"), "", func(m *Model, input string) {
 			if strings.TrimSpace(strings.ToLower(input)) != "yes" {
-				m.say("kept "+e.ref, false)
+				m.say(i18n.T("kept ")+e.ref, false)
 				return
 			}
 			if err := m.git.StashDrop(e.ref); err != nil {
 				m.fail(err)
 				return
 			}
-			m.say("dropped "+e.ref, false)
+			m.say(i18n.T("dropped ")+e.ref, false)
 		})
 	}
 }
@@ -206,11 +208,12 @@ func (m *Model) historyMouse(ev Mouse) {
 		// The three names on the title line switch, as the header's do.
 		at := 1
 		for i, name := range historyNames {
-			if ev.X < at+len(name)+1 {
+			w := runewidth.StringWidth(i18n.T(name))
+			if ev.X < at+w+1 {
 				m.openHistory(historyKind(i), "")
 				return
 			}
-			at += len(name) + 3
+			at += w + 3
 		}
 	case ev.Press && ev.Y >= 2:
 		i := historyTop(m) + ev.Y - 2
@@ -229,7 +232,7 @@ func historyTop(m *Model) int { return max(m.hist.cursor-m.listRows()+1, 0) }
 func (m *Model) drawHistory(g *vt.Grid) {
 	h := &m.hist
 	if h.file != "" {
-		put(g, 1, 0, truncate("history of "+h.file, m.cols-2), styleAccent, m.cols)
+		put(g, 1, 0, truncate(i18n.T("history of ")+h.file, m.cols-2), styleAccent, m.cols)
 	} else {
 		x := 1
 		for i, name := range historyNames {
@@ -240,14 +243,14 @@ func (m *Model) drawHistory(g *vt.Grid) {
 			if i > 0 {
 				x = put(g, x+1, 0, "│", styleDim, m.cols) + 1
 			}
-			x = put(g, x, 0, name, style, m.cols)
+			x = put(g, x, 0, i18n.T(name), style, m.cols)
 		}
 	}
 	switch {
 	case h.err != nil:
-		put(g, 1, 2, truncate(h.err.Error(), m.cols-2), styleErr, m.cols)
+		put(g, 1, 2, truncate(i18n.Reason(h.err.Error()), m.cols-2), styleErr, m.cols)
 	case len(h.items) == 0:
-		put(g, 1, 2, "nothing here", styleDim, m.cols)
+		put(g, 1, 2, i18n.T("nothing here"), styleDim, m.cols)
 	}
 	top := historyTop(m)
 	for i := 0; i < m.listRows(); i++ {
@@ -269,12 +272,12 @@ func (m *Model) drawHistory(g *vt.Grid) {
 	if h.cursor < len(h.items) {
 		put(g, 1, m.rows-2, truncate(h.items[h.cursor].meta, m.cols-2), styleDim, m.cols)
 	}
-	hint := "enter show  tab kind  esc"
+	hint := i18n.T("enter show  tab kind  esc")
 	switch {
 	case h.file != "":
-		hint = "enter show  esc"
+		hint = i18n.T("enter show  esc")
 	case h.kind == histStashes:
-		hint = "enter show  a apply  p pop  d drop"
+		hint = i18n.T("enter show  a apply  p pop  d drop")
 	}
 	put(g, 1, m.rows-1, truncate(hint, m.cols-2), styleDim, m.cols)
 }

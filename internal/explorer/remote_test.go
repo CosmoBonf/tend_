@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -174,6 +175,8 @@ type memFS struct {
 	listed  []string
 	// files are the files' bytes, for editing.
 	files map[string][]byte
+	// did is what was made, moved and removed.
+	did []string
 }
 
 func (m *memFS) ReadFile(_ context.Context, remote string, limit int64) ([]byte, error) {
@@ -221,6 +224,44 @@ func (m *memFS) Put(_ context.Context, local string, dir bool, dest string, _ Pr
 	}
 	m.sent = append(m.sent, kind+":"+local+"→"+dest)
 	return filepath.Base(local), nil
+}
+
+func (m *memFS) Create(_ context.Context, remote string, dir bool) error {
+	m.did = append(m.did, "create "+remote)
+	in := path.Dir(remote)
+	m.dirs[in] = append(m.dirs[in], RemoteEntry{Name: path.Base(remote), Dir: dir})
+	return nil
+}
+
+func (m *memFS) Move(_ context.Context, from, to string) error {
+	m.did = append(m.did, "move "+from+" "+to)
+	e := m.take(from)
+	e.Name = path.Base(to)
+	m.dirs[path.Dir(to)] = append(m.dirs[path.Dir(to)], e)
+	if data, ok := m.files[from]; ok {
+		delete(m.files, from)
+		m.files[to] = data
+	}
+	return nil
+}
+
+func (m *memFS) Remove(_ context.Context, remote string) error {
+	m.did = append(m.did, "remove "+remote)
+	m.take(remote)
+	delete(m.files, remote)
+	return nil
+}
+
+// take is an entry of its folder, out of it.
+func (m *memFS) take(remote string) RemoteEntry {
+	in := path.Dir(remote)
+	for i, e := range m.dirs[in] {
+		if e.Name == path.Base(remote) {
+			m.dirs[in] = append(append([]RemoteEntry{}, m.dirs[in][:i]...), m.dirs[in][i+1:]...)
+			return e
+		}
+	}
+	return RemoteEntry{}
 }
 
 // newTestRemote is a browser whose work for the other machine runs at
@@ -621,18 +662,18 @@ func TestEachCopyIsListedWithHowFarItIs(t *testing.T) {
 	r.transfers[0].done.Store(42)
 	r.transfers[0].total.Store(100)
 	r.Draw(g)
-	row := g.Line(17).Text()
+	row := g.Line(16).Text()
 	if !strings.Contains(row, "⇣ big.iso") || !strings.Contains(row, "42%") || !strings.Contains(row, "█") {
 		t.Errorf("a download going on: %q", row)
 	}
 	r.transfers[0].done.Store(100)
 	r.Draw(g)
-	if row := g.Line(17).Text(); strings.Contains(row, "100%") {
+	if row := g.Line(16).Text(); strings.Contains(row, "100%") {
 		t.Errorf("100%% before it was over: %q", row)
 	}
 	settle()
 	r.Draw(g)
-	if row := g.Line(17).Text(); !strings.Contains(row, "✓ big.iso") {
+	if row := g.Line(16).Text(); !strings.Contains(row, "✓ big.iso") {
 		t.Errorf("a download that is over: %q", row)
 	}
 
@@ -642,7 +683,7 @@ func TestEachCopyIsListedWithHowFarItIs(t *testing.T) {
 	r.Key(Key{Name: "d"})
 	settle()
 	r.Draw(g)
-	if row := g.Line(17).Text(); !strings.Contains(row, "✗ gone.bin") || !strings.Contains(row, "No such file") {
+	if row := g.Line(16).Text(); !strings.Contains(row, "✗ gone.bin") || !strings.Contains(row, "No such file") {
 		t.Errorf("a download that failed: %q", row)
 	}
 	if r.Running() {

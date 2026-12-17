@@ -182,9 +182,13 @@ opens the panel's settings; `?` lists the keys.
   edits the file in the same tab, and saving and quitting the editor comes
   back to the preview with what was saved. Dragging over the preview's text
   copies it, without the line numbers; `y` copies the whole file. `s` stages a file or a folder;
-  `m` or a right-click is the menu: new file or folder, rename, delete (type
-  yes), copy the path, open with the system's app, reveal, change folder, a
-  file's history. `/` or `ctrl+p` finds a file by name.
+  the buttons under the tree make a file (`n`) or a folder (`N`) in the folder
+  selected, move what is selected (`M`: pick the folder, then the green
+  button) and delete it (`D`, then type yes) — to the trash, where the machine
+  has one (macOS 14 on, or `gio` on Linux), and for good where it does not,
+  which the question says. Nothing is ever moved over a file already there.
+  `R` renames. `…`, `m` or a right-click is the menu: those, copy the path,
+  open with the system's app, reveal, change folder, a file's history. `/` or `ctrl+p` finds a file by name.
 - **search** — `ctrl+f` searches the files' text, with case, whole word,
   regex, and include/exclude globs; Enter opens the editor on the line.
 - **changes** — staged and unstaged, each with its diff (opened on a folder
@@ -292,6 +296,13 @@ your text is kept. Text files up to 5 MB; a log or an image is downloaded
 instead. The copies are readable by you alone and are removed when the
 panel closes.
 
+The line of buttons above those makes a file or a folder there (`n`, `N`),
+moves what is picked (`M`: choose the folder, then the green button) and
+deletes it (`D`); `…`, `m` or a right-click is the menu, with rename (`R`)
+too. They work as in the files panel of this machine, with one difference:
+a server has no trash, so a delete there is for good, and waits for `yes`
+typed. Nothing is made or moved over something already there.
+
 To send something there, drag a file or a folder from your file manager
 and drop it on the panel (click the panel first, so it is the one in
 focus), or click `⇡ send` (or `u`): the panel lists this machine's
@@ -397,6 +408,21 @@ tend refuses to start an agent that would break one — from the issues,
 errors and tickets panels, `tend new`, or the automation socket — and says
 why. One started by hand in a shell is not stopped: tend says so, and writes
 it down for `tend activity -violations`.
+
+## language
+
+tend speaks English or Brazilian Portuguese. `ctrl+b s` opens the settings;
+the first row, **language** (**idioma**), changes it at once, the files panel
+included. In the settings file it is:
+
+```toml
+[ui]
+language = "pt-BR"   # or "en", the default
+```
+
+What tend itself says is translated: names, files, what an agent writes and
+what git or GitHub answer are shown as they are, and the command line
+(`tend --help` and the rest) and most of the server's messages are in English.
 
 ## settings
 

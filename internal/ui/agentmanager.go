@@ -3,6 +3,7 @@ package ui
 import (
 	"github.com/mattn/go-runewidth"
 
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/vt"
 )
 
@@ -77,7 +78,7 @@ func agentLines(v *AgentManagerView) (idx []int, labels []string) {
 		}
 	}
 	if len(installed) > 0 {
-		add(-1, "INSTALLED")
+		add(-1, i18n.T("INSTALLED"))
 		for _, i := range installed {
 			add(i, "")
 		}
@@ -86,7 +87,7 @@ func agentLines(v *AgentManagerView) (idx []int, labels []string) {
 		if len(installed) > 0 {
 			add(-1, "")
 		}
-		add(-1, "AVAILABLE")
+		add(-1, i18n.T("AVAILABLE"))
 		for _, i := range available {
 			add(i, "")
 		}
@@ -96,7 +97,7 @@ func agentLines(v *AgentManagerView) (idx []int, labels []string) {
 		if len(idx) > 0 {
 			add(-1, "")
 		}
-		add(-1, "MEMORY")
+		add(-1, i18n.T("MEMORY"))
 		for _, i := range memory {
 			add(i, "")
 		}
@@ -123,8 +124,8 @@ func AgentManagerLayout(v *AgentManagerView, cols, rows int) AgentManagerGeometr
 		}
 	}
 	bottom := box.Y + box.Rows - 2
-	g.Refresh = Rect{X: box.X + 2, Y: bottom, Cols: runewidth.StringWidth("[ Refresh ]"), Rows: 1}
-	g.Close = Rect{X: box.X + box.Cols - 2 - runewidth.StringWidth("[ Close ]"), Y: bottom, Cols: runewidth.StringWidth("[ Close ]"), Rows: 1}
+	g.Refresh = Rect{X: box.X + 2, Y: bottom, Cols: runewidth.StringWidth(i18n.T("[ Refresh ]")), Rows: 1}
+	g.Close = Rect{X: box.X + box.Cols - 2 - runewidth.StringWidth(i18n.T("[ Close ]")), Y: bottom, Cols: runewidth.StringWidth(i18n.T("[ Close ]")), Rows: 1}
 	return g
 }
 
@@ -172,8 +173,8 @@ func drawAgentManager(dst *vt.Grid, v *AgentManagerView, theme Theme) {
 		return
 	}
 	right := box.X + box.Cols - 1
-	title := "AGENT MANAGER"
-	writeString(dst, box.X+(box.Cols-len(title))/2, box.Y+1, title, withBold(theme.NotesAccent), right)
+	title := i18n.T("AGENT MANAGER")
+	writeString(dst, box.X+(box.Cols-runewidth.StringWidth(title))/2, box.Y+1, title, withBold(theme.NotesAccent), right)
 
 	_, labels := agentLines(v)
 	idx, _ := agentLines(v)
@@ -183,7 +184,7 @@ func drawAgentManager(dst *vt.Grid, v *AgentManagerView, theme Theme) {
 	}
 	end := g.List.X + g.List.Cols
 	if v.Loading {
-		writeString(dst, g.List.X, g.List.Y, "looking for agents…", theme.NotesSub, end)
+		writeString(dst, g.List.X, g.List.Y, i18n.T("looking for agents…"), theme.NotesSub, end)
 	}
 	for line := 0; line < g.List.Rows && top+line < len(idx); line++ {
 		y := g.List.Y + line
@@ -215,17 +216,17 @@ func drawAgentManager(dst *vt.Grid, v *AgentManagerView, theme Theme) {
 		case a.Installed:
 			detail = truncate(a.Version, g.List.Cols-28)
 			if a.Running && a.Path == "" {
-				detail = "running"
+				detail = i18n.T("running")
 			}
 			if detail == "" {
-				detail = "installed"
+				detail = i18n.T("installed")
 			}
 		case a.InstallCommand != "":
-			detail, detailStyle = "[ install ]", theme.NotesAccent
+			detail, detailStyle = i18n.T("[ install ]"), theme.NotesAccent
 		case a.Missing != "":
-			detail = "needs " + a.Missing
+			detail = i18n.T("needs ") + a.Missing
 		default:
-			detail = "install by hand"
+			detail = i18n.T("install by hand")
 		}
 		if selected {
 			detailStyle = base
@@ -237,14 +238,14 @@ func drawAgentManager(dst *vt.Grid, v *AgentManagerView, theme Theme) {
 	hintY := box.Y + box.Rows - 3
 	if v.Confirm && v.Cursor >= 0 && v.Cursor < len(v.Agents) {
 		cmd := v.Agents[v.Cursor].InstallCommand
-		writeString(dst, box.X+2, msgY, truncate("install: "+cmd, box.Cols-4), withBold(theme.Notes), right)
-		writeString(dst, box.X+2, hintY, "enter runs it in a new tab · esc cancels", theme.NotesSub, right)
+		writeString(dst, box.X+2, msgY, truncate(i18n.T("install: ")+cmd, box.Cols-4), withBold(theme.Notes), right)
+		writeString(dst, box.X+2, hintY, i18n.T("enter runs it in a new tab · esc cancels"), theme.NotesSub, right)
 	} else {
 		if v.Message != "" {
 			writeString(dst, box.X+2, msgY, truncate(v.Message, box.Cols-4), theme.NotesSub, right)
 		}
-		writeString(dst, box.X+2, hintY, "j k move · enter install · r refresh · esc close", theme.NotesSub, right)
+		writeString(dst, box.X+2, hintY, i18n.T("j k move · enter install · r refresh · esc close"), theme.NotesSub, right)
 	}
-	writeString(dst, g.Refresh.X, g.Refresh.Y, "[ Refresh ]", theme.NotesAccent, right)
-	writeString(dst, g.Close.X, g.Close.Y, "[ Close ]", theme.NotesAccent, right)
+	writeString(dst, g.Refresh.X, g.Refresh.Y, i18n.T("[ Refresh ]"), theme.NotesAccent, right)
+	writeString(dst, g.Close.X, g.Close.Y, i18n.T("[ Close ]"), theme.NotesAccent, right)
 }

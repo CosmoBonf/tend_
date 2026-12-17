@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"unicode/utf8"
 
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/proto"
 	"github.com/auth-com-br/tend/internal/ui"
 )
@@ -116,7 +117,7 @@ func navWorkspaces(snap *proto.SessionSnapshot) []ui.NavWorkspace {
 		for i, tab := range w.Tabs {
 			label := tab.Name
 			if label == "" {
-				label = "tab " + strconv.Itoa(i+1)
+				label = i18n.T("tab ") + strconv.Itoa(i+1)
 			}
 			nt := ui.NavTab{ID: tab.ID, Label: label}
 			for j, id := range tab.Panes {
@@ -143,7 +144,7 @@ func navigatorPaneLabel(p proto.PaneInfo, index int) string {
 	case p.Title != "":
 		return p.Title
 	}
-	return "pane " + strconv.Itoa(index+1)
+	return i18n.T("pane ") + strconv.Itoa(index+1)
 }
 
 // navState is a pane's state as herdr's filter names it: an agent

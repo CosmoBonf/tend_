@@ -6,6 +6,7 @@ import (
 
 	"github.com/mattn/go-runewidth"
 
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/vt"
 )
 
@@ -144,9 +145,9 @@ func drawWorktreeOpen(dst *vt.Grid, w WorktreeOpen, theme Theme) {
 	bold, dim := theme.Menu, theme.Menu
 	bold.Attrs |= vt.AttrBold
 	dim.Attrs |= vt.AttrDim
-	writeString(dst, inner.X+1, inner.Y, "open worktree", bold, limit)
+	writeString(dst, inner.X+1, inner.Y, i18n.T("open worktree"), bold, limit)
 
-	filter := " / filter worktrees"
+	filter := i18n.T(" / filter worktrees")
 	style := dim
 	if w.Searching || w.Query != "" {
 		filter = " / " + w.Query
@@ -156,9 +157,9 @@ func drawWorktreeOpen(dst *vt.Grid, w WorktreeOpen, theme Theme) {
 	}
 	writeString(dst, inner.X, inner.Y+1, truncate(filter, inner.Cols), style, limit)
 	f := w.Filtered()
-	count := strconv.Itoa(len(w.Entries)) + " checkouts "
+	count := strconv.Itoa(len(w.Entries)) + i18n.T(" checkouts ")
 	if len(f) != len(w.Entries) {
-		count = strconv.Itoa(len(f)) + "/" + strconv.Itoa(len(w.Entries)) + " checkouts "
+		count = strconv.Itoa(len(f)) + "/" + strconv.Itoa(len(w.Entries)) + i18n.T(" checkouts ")
 	}
 	writeString(dst, limit-runewidth.StringWidth(count), inner.Y+1, count, dim, limit)
 	writeString(dst, inner.X, inner.Y+2, strings.Repeat("─", inner.Cols), dim, limit)
@@ -184,13 +185,13 @@ func drawWorktreeOpen(dst *vt.Grid, w WorktreeOpen, theme Theme) {
 		writeString(dst, body.X, y+1, " "+truncate(e.Path, body.Cols-2), under, limit)
 	}
 	if len(f) == 0 {
-		writeString(dst, body.X, body.Y, " no matching worktrees", dim, limit)
+		writeString(dst, body.X, body.Y, i18n.T(" no matching worktrees"), dim, limit)
 	}
 	switch {
 	case w.Opening:
-		writeString(dst, inner.X, inner.Y+inner.Rows-2, " opening…", theme.BorderFocused, limit)
+		writeString(dst, inner.X, inner.Y+inner.Rows-2, i18n.T(" opening…"), theme.BorderFocused, limit)
 	case w.Error != "":
 		writeString(dst, inner.X, inner.Y+inner.Rows-2, " "+truncate(w.Error, inner.Cols-2), theme.Blocked, limit)
 	}
-	writeString(dst, inner.X, inner.Y+inner.Rows-1, " ↵ open · / filter · esc cancel", dim, limit)
+	writeString(dst, inner.X, inner.Y+inner.Rows-1, i18n.T(" ↵ open · / filter · esc cancel"), dim, limit)
 }

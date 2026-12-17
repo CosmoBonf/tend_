@@ -3,6 +3,7 @@ package main
 import (
 	"sort"
 
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/proto"
 	"github.com/auth-com-br/tend/internal/ui"
 )
@@ -52,7 +53,7 @@ func (t *tui) loadAgents() {
 		t.mu.Lock()
 		if t.agentMgr != nil {
 			t.agentMgr.Loading = false
-			t.agentMgr.Message = "this server is older than the agent manager; tend handoff moves it to this build"
+			t.agentMgr.Message = i18n.T("this server is older than the agent manager; tend handoff moves it to this build")
 		}
 		t.dirty = true
 		t.mu.Unlock()
@@ -84,7 +85,7 @@ func (t *tui) loadAgents() {
 	v := t.agentMgr
 	v.Loading, v.Confirm = false, false
 	if err != nil {
-		v.Message = "could not list the agents: " + err.Error()
+		v.Message = i18n.T("could not list the agents: ") + err.Error()
 		return
 	}
 	t.agentStatus = list
@@ -107,7 +108,7 @@ func (t *tui) loadAgents() {
 			agents++
 		}
 	}
-	v.Message = itoaInt(installed) + " of " + itoaInt(agents) + " agents installed on this machine"
+	v.Message = itoaInt(installed) + i18n.T(" of ") + itoaInt(agents) + i18n.T(" agents installed on this machine")
 }
 
 func (t *tui) closeAgentManager() {
@@ -227,9 +228,9 @@ func (t *tui) agentEnter() error {
 		// A memory tool installed is not yet the agents': say how.
 		v.Message = a.Name + " — " + a.Next
 	case a.Installed:
-		v.Message = a.Name + " is at " + a.Path
+		v.Message = a.Name + i18n.T(" is at ") + a.Path
 	case a.InstallCommand == "":
-		v.Message = a.Name + " needs " + a.Missing + " to install, which this machine has not"
+		v.Message = a.Name + i18n.T(" needs ") + a.Missing + i18n.T(" to install, which this machine has not")
 	case !v.Confirm:
 		v.Confirm = true
 	default:
@@ -249,13 +250,13 @@ func (t *tui) installAgent(a proto.AgentStatus) error {
 	t.mu.Unlock()
 	tab, _, err := t.client.NewTab(ws, "install "+a.ID, proto.PaneSpec{
 		Command: []string{"/bin/sh", "-c", installScript, "tend-install", a.InstallCommand, a.Name},
-		Title:   "install " + a.ID,
+		Title:   i18n.T("install ") + a.ID,
 	})
 	if err != nil {
 		t.mu.Lock()
 		if t.agentMgr != nil {
 			t.agentMgr.Confirm = false
-			t.agentMgr.Message = "could not start the install: " + err.Error()
+			t.agentMgr.Message = i18n.T("could not start the install: ") + err.Error()
 		}
 		t.dirty = true
 		t.mu.Unlock()

@@ -7,6 +7,7 @@ import (
 
 	"github.com/mattn/go-runewidth"
 
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/vt"
 )
 
@@ -134,6 +135,9 @@ func (m *Model) drawBody(g *vt.Grid) (cx, cy int, visible bool) {
 	case modeCI:
 		m.drawCI(g)
 		return 0, 0, false
+	case modeMove:
+		m.drawMove(g)
+		return 0, 0, false
 	}
 
 	m.drawHeader(g)
@@ -172,7 +176,7 @@ var viewStyles = [3]vt.Style{
 func headerViewAt(x int) View {
 	at := 1
 	for i, name := range headerNames[:2] {
-		at += len(name) + 1
+		at += runewidth.StringWidth(i18n.In("header", name)) + 1
 		if x <= at {
 			return View(i)
 		}
@@ -206,7 +210,7 @@ func (m *Model) drawHeader(g *vt.Grid) {
 		if i > 0 {
 			x = put(g, x+1, 0, "│", styleDim, m.cols) + 1
 		}
-		x = put(g, x, 0, name, style, m.cols)
+		x = put(g, x, 0, i18n.In("header", name), style, m.cols)
 	}
 	if count := m.changeCount(); count != "" {
 		put(g, x+1, 0, count, styleYellow, m.cols)
@@ -221,7 +225,7 @@ func (m *Model) drawFiles(g *vt.Grid) {
 	v := ViewFiles
 	rows := m.listRows()
 	if len(m.fileRows) == 0 {
-		put(g, 2, 2, "empty directory", styleDim, m.cols)
+		put(g, 2, 2, i18n.T("empty directory"), styleDim, m.cols)
 	}
 	// The rows a drag covers are drawn selected, so what letting go will
 	// copy is in view.
@@ -295,13 +299,13 @@ func (m *Model) drawChanges(g *vt.Grid) {
 	v := ViewChanges
 	switch {
 	case len(m.repos) == 0:
-		put(g, 2, 2, "no git repository here", styleDim, m.cols)
+		put(g, 2, 2, i18n.T("no git repository here"), styleDim, m.cols)
 		return
 	case m.statusErr != nil && !m.multiRepo():
-		put(g, 2, 2, truncate(m.statusErr.Error(), m.cols-3), styleErr, m.cols)
+		put(g, 2, 2, truncate(i18n.Reason(m.statusErr.Error()), m.cols-3), styleErr, m.cols)
 		return
 	case len(m.changeRows) == 0:
-		put(g, 2, 2, "nothing to commit ✓", styleGreen, m.cols)
+		put(g, 2, 2, i18n.T("nothing to commit ✓"), styleGreen, m.cols)
 		return
 	}
 	for i := 0; i < m.listRows(); i++ {
@@ -324,7 +328,7 @@ func (m *Model) drawChanges(g *vt.Grid) {
 			if m.multiRepo() {
 				indent = 3
 			}
-			put(g, indent, y, strings.ToUpper(r.heading)+" "+strconv.Itoa(r.count), styleAccent, m.cols)
+			put(g, indent, y, strings.ToUpper(i18n.T(r.heading))+" "+strconv.Itoa(r.count), styleAccent, m.cols)
 			continue
 		}
 		c := r.change
@@ -374,7 +378,11 @@ var helpLines = []string{
 	"  ← →     close, open folder",
 	"  .       dotfiles on, off",
 	"  s       stage the file or folder",
-	"  m       menu: new, rename, delete, copy path",
+	"  n N     new file, new folder",
+	"  M       move to another folder",
+	"  D       delete (to the trash)",
+	"  R       rename",
+	"  m       menu: copy path, history, and the rest",
 	"changes",
 	"  enter   diff",
 	"  o       open in the editor",
@@ -404,9 +412,9 @@ var helpLines = []string{
 func (m *Model) drawHelp(g *vt.Grid) {
 	row := 0
 	if m.listRows() > len(stageLegend)+1 {
-		put(g, 1, 2, "colours", styleAccent, m.cols)
+		put(g, 1, 2, i18n.T("colours"), styleAccent, m.cols)
 		for i, l := range stageLegend {
-			put(g, 1, 3+i, truncate(l.text, m.cols-2), stageStyle(l.stage), m.cols)
+			put(g, 1, 3+i, truncate(i18n.T(l.text), m.cols-2), stageStyle(l.stage), m.cols)
 		}
 		row = len(stageLegend) + 1
 	}
@@ -418,20 +426,19 @@ func (m *Model) drawHelp(g *vt.Grid) {
 		if !strings.HasPrefix(line, " ") {
 			style = styleAccent
 		}
-		put(g, 1, 2+row+i, truncate(line, m.cols-2), style, m.cols)
+		put(g, 1, 2+row+i, truncate(i18n.T(line), m.cols-2), style, m.cols)
 	}
 }
 
 func (m *Model) drawFooter(g *vt.Grid) (int, int, bool) {
 	y := m.rows - 1
 	if m.mode == modeCommit || m.mode == modePrompt {
-		label, text := "commit: ", m.input
+		label, text := i18n.T("commit: "), m.input
 		if m.mode == modePrompt {
-			// The question on the row above, the answer on this one: a
+			// The question on the rows above, the answer on this one: a
 			// question like "delete src and everything in it?" does not fit
 			// beside a name on a narrow panel.
-			fill(g, y-1, 0, m.cols, styleNormal)
-			put(g, 1, y-1, truncate(m.prompt.label, m.cols-2), styleAccent, m.cols)
+			drawQuestion(g, y, m.cols, m.prompt.label)
 			label, text = "› ", m.prompt.text
 		}
 		x := put(g, 1, y, label, styleAccent, m.cols)
@@ -454,22 +461,23 @@ func (m *Model) drawFooter(g *vt.Grid) (int, int, bool) {
 		put(g, 1, y, truncate(m.message, m.cols-2), style, m.cols)
 		return 0, 0, false
 	}
-	hint := "? keys  / find"
+	hint := i18n.T("? keys  / find")
 	switch {
 	case m.view == ViewChanges && m.git.Top != "":
-		hint = "s stage  c commit  A ✧  ? keys"
+		hint = i18n.T("s stage  c commit  A ✧  ? keys")
 	case m.view == ViewSearch && m.csearch.editing:
-		hint = "enter results  tab next field"
+		hint = i18n.T("enter results  tab next field")
 	case m.view == ViewSearch:
-		hint = "enter open  space view  i edit"
+		hint = i18n.T("enter open  space view  i edit")
 	}
 	if m.mode == modeHelp {
-		hint = "any key closes this"
-	} else if m.bar && m.view == ViewFiles {
-		// herdr-sidebar's line over its git footer, against the right, in
-		// its DarkGray.
-		hint = "m / right-click for menus"
-		put(g, max(m.cols-1-len(hint), 1), y, truncate(hint, m.cols-2), vt.Style{FG: vt.IndexedColor(8)}, m.cols)
+		hint = i18n.T("any key closes this")
+	} else if m.view == ViewFiles {
+		// The buttons, in the place of herdr-sidebar's "m / right-click for
+		// menus": the last of them is that menu.
+		if x := drawOps(g, y, m.cols); x+runewidth.StringWidth(i18n.T(" ? keys")) < m.cols {
+			put(g, x+1, y, i18n.T("? keys"), styleDim, m.cols)
+		}
 		return 0, 0, false
 	}
 	put(g, 1, y, truncate(hint, m.cols-2), styleDim, m.cols)
@@ -480,9 +488,9 @@ func (m *Model) drawViewer(g *vt.Grid) {
 	v := &m.viewer
 	x := put(g, 1, 0, "‹ ", styleAccent, m.cols)
 	put(g, x, 0, truncate(v.title, m.cols-x-1), styleBold, m.cols)
-	hint := "q back"
+	hint := i18n.T("q back")
 	if v.path != "" {
-		hint += "  o edit"
+		hint += i18n.T("  o edit")
 	}
 	put(g, 1, 1, hint, styleDim, m.cols)
 
@@ -527,7 +535,7 @@ func (m *Model) drawViewer(g *vt.Grid) {
 
 func (m *Model) drawSearch(g *vt.Grid) (int, int, bool) {
 	s := &m.search
-	put(g, 1, 0, "find a file", styleAccent, m.cols)
+	put(g, 1, 0, i18n.T("find a file"), styleAccent, m.cols)
 	x := put(g, 1, 1, "› ", styleAccent, m.cols)
 	cx := put(g, x, 1, truncate(s.query, m.cols-x-1), styleNormal, m.cols)
 	top := searchTop(m)
@@ -551,9 +559,9 @@ func (m *Model) drawSearch(g *vt.Grid) (int, int, bool) {
 		}
 	}
 	if len(s.results) == 0 {
-		put(g, 2, 2, "no file matches", styleDim, m.cols)
+		put(g, 2, 2, i18n.T("no file matches"), styleDim, m.cols)
 	}
-	put(g, 1, m.rows-1, truncate("enter open  tab show  esc", m.cols-2), styleDim, m.cols)
+	put(g, 1, m.rows-1, truncate(i18n.T("enter open  tab show  esc"), m.cols-2), styleDim, m.cols)
 	return cx, 1, true
 }
 

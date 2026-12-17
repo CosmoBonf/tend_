@@ -6,6 +6,7 @@ import (
 
 	"github.com/mattn/go-runewidth"
 
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/vt"
 )
 
@@ -195,7 +196,7 @@ func navSpaces(workspaces []NavWorkspace, machine string, focused uint64, depth 
 			}
 			if !filtering || keep(tabState) && text(tab.Label) || len(panes) > 0 {
 				children = append(children, NavigatorRow{
-					Depth: depth + 1, Label: tab.Label, Meta: strconv.Itoa(len(tab.Panes)) + " panes", Stale: stale,
+					Depth: depth + 1, Label: tab.Label, Meta: strconv.Itoa(len(tab.Panes)) + i18n.T(" panes"), Stale: stale,
 					Target: NavTarget{Workspace: w.ID, Tab: tab.ID, Machine: machine},
 				})
 				children = append(children, panes...)
@@ -344,14 +345,14 @@ func drawNavigator(dst *vt.Grid, n Navigator, theme Theme) {
 	}
 	drawBox(dst, r, theme.BorderFocused)
 	drawCloseMark(dst, r, theme.BorderFocused)
-	writeString(dst, r.X+2, r.Y, " navigate ", theme.BorderFocused, r.X+r.Cols-1)
+	writeString(dst, r.X+2, r.Y, i18n.T(" navigate "), theme.BorderFocused, r.X+r.Cols-1)
 
 	inner := Rect{X: r.X + 1, Y: r.Y + 1, Cols: r.Cols - 2, Rows: r.Rows - 2}
 	limit := inner.X + inner.Cols
 	dim := theme.Menu
 	dim.Attrs |= vt.AttrDim
 
-	search := " / search panes"
+	search := i18n.T(" / search panes")
 	switch {
 	case n.Searching || n.Query != "":
 		search = " / " + n.Query
@@ -369,7 +370,7 @@ func drawNavigator(dst *vt.Grid, n Navigator, theme Theme) {
 			panes++
 		}
 	}
-	count := strconv.Itoa(panes) + " panes "
+	count := strconv.Itoa(panes) + i18n.T(" panes ")
 	writeString(dst, limit-runewidth.StringWidth(count), inner.Y, count, dim, limit)
 	writeString(dst, inner.X, inner.Y+1, strings.Repeat("─", inner.Cols), dim, limit)
 
@@ -464,7 +465,7 @@ func drawNavigator(dst *vt.Grid, n Navigator, theme Theme) {
 		}
 	}
 	if len(n.Rows) == 0 {
-		writeString(dst, body.X+2, body.Y, "nothing matches", dim, limit)
+		writeString(dst, body.X+2, body.Y, i18n.T("nothing matches"), dim, limit)
 	}
 
 	if selected < len(n.Rows) {
@@ -475,9 +476,9 @@ func drawNavigator(dst *vt.Grid, n Navigator, theme Theme) {
 		}
 		writeString(dst, inner.X, inner.Y+inner.Rows-2, truncate(detail, inner.Cols), dim, limit)
 	}
-	hint := " move j/k · expand space · filter a/b/w/i/d · search / · open enter · close esc"
+	hint := i18n.T(" move j/k · expand space · filter a/b/w/i/d · search / · open enter · close esc")
 	if n.Searching {
-		hint = " search type · move ↑↓/ctrl+n/p · open enter · back esc"
+		hint = i18n.T(" search type · move ↑↓/ctrl+n/p · open enter · back esc")
 	}
 	writeString(dst, inner.X, inner.Y+inner.Rows-1, truncate(hint, inner.Cols), dim, limit)
 }

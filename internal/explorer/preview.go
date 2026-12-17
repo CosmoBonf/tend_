@@ -15,6 +15,7 @@ import (
 	"github.com/mattn/go-runewidth"
 	"golang.org/x/term"
 
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/vt"
 )
 
@@ -50,6 +51,7 @@ type Retarget struct {
 
 // Preview is the viewer's state.
 type Preview struct {
+	onTick  func()
 	path    string
 	lines   []string
 	spans   [][]span
@@ -128,6 +130,10 @@ func (p *Preview) AsCode(name func(path string, editing bool)) {
 // Edit opens the editor on the file as soon as the preview runs, as o does.
 func (p *Preview) Edit() { p.editing = p.editor != nil && canEditInPlace }
 
+// OnTick calls fn each time the preview looks at its file again: how a
+// setting changed while it is open, the language, reaches it.
+func (p *Preview) OnTick(fn func()) { p.onTick = fn }
+
 // NewPreview shows a file, with line (from one) in view and lit.
 func NewPreview(path string, line int, opener Opener) *Preview {
 	p := &Preview{opener: opener}
@@ -175,7 +181,7 @@ func (p *Preview) load(path string, line int) {
 	text := strings.ReplaceAll(strings.TrimSuffix(string(data), "\n"), "\t", "    ")
 	p.lines = strings.Split(text, "\n")
 	if cut {
-		p.lines = append(p.lines, "… the rest is past 2 MB; o opens it in the editor")
+		p.lines = append(p.lines, i18n.T("… the rest is past 2 MB; o opens it in the editor"))
 	}
 	if p.name != nil {
 		p.changed = changedLines(path)
@@ -290,7 +296,7 @@ func (p *Preview) Key(k Key) {
 			return
 		}
 		if p.opener == nil {
-			p.message = "nowhere to open files: not running in a tend pane"
+			p.message = i18n.T("nowhere to open files: not running in a tend pane")
 			return
 		}
 		line := p.mark
@@ -298,7 +304,7 @@ func (p *Preview) Key(k Key) {
 			line = p.top + 1
 		}
 		if err := p.opener.Open(p.path, line); err != nil {
-			p.message = err.Error()
+			p.message = i18n.Reason(err.Error())
 		}
 	}
 }
@@ -397,12 +403,15 @@ func (p *Preview) copy(text string) {
 	if !strings.HasSuffix(text, "\n") {
 		n++
 	}
-	p.message, p.copied = fmt.Sprintf("copied %d line%s", n, map[bool]string{true: "", false: "s"}[n == 1]), true
+	p.message, p.copied = fmt.Sprintf(i18n.T("copied %d line%s"), n, map[bool]string{true: "", false: "s"}[n == 1]), true
 }
 
 // Tick reads the file again when it changed on disk, keeping the place: an
 // agent editing the file being looked at is the common case.
 func (p *Preview) Tick() {
+	if p.onTick != nil {
+		p.onTick()
+	}
 	if p.path == "" {
 		return
 	}
@@ -440,9 +449,9 @@ func (p *Preview) Draw(g *vt.Grid) {
 		p.drawn2 = g
 		return
 	case p.err != nil:
-		put(g, 1, 2, truncate(p.err.Error(), p.cols-2), styleErr, p.cols)
+		put(g, 1, 2, truncate(i18n.Reason(p.err.Error()), p.cols-2), styleErr, p.cols)
 	case p.binary:
-		put(g, 1, 2, "binary file — o opens it elsewhere", styleDim, p.cols)
+		put(g, 1, 2, i18n.T("binary file — o opens it elsewhere"), styleDim, p.cols)
 	default:
 		p.drawLines(g)
 	}
@@ -466,16 +475,16 @@ func (p *Preview) Draw(g *vt.Grid) {
 	}
 	p.drawn2 = g
 
-	hint := "q close  o edit  w wrap  y copy all"
+	hint := i18n.T("q close  o edit  w wrap  y copy all")
 	switch {
 	case p.image:
-		hint = "q close  o open"
+		hint = i18n.T("q close  o open")
 	case p.markdown && !p.raw:
-		hint = "q close  o edit  m source"
+		hint = i18n.T("q close  o edit  m source")
 	case p.markdown:
-		hint = "q close  o edit  m rendered"
+		hint = i18n.T("q close  o edit  m rendered")
 	case p.wrap:
-		hint = "q close  o edit  w unwrap"
+		hint = i18n.T("q close  o edit  w unwrap")
 	}
 	if p.message != "" {
 		style := styleErr
@@ -674,12 +683,12 @@ func (p *Preview) editHere(keys *keyReader, fd int, raw *term.State, in *os.File
 	_, _ = io.WriteString(out, enterScreen)
 	p.Tick()
 	if err != nil {
-		p.message = editor + ": " + err.Error()
+		p.message = editor + ": " + i18n.Reason(err.Error())
 	}
 }
 
-// editButton is the code pane's button, at the right of its first row.
-const editButton = " ✎ edit "
+// editLabel is the code pane's button, at the right of its first row.
+func editLabel() string { return i18n.T(" ✎ edit ") }
 
 // truncateLeft keeps the end of text, which for a path is the part that
 // says which directory it is.

@@ -10,6 +10,7 @@ import (
 
 	"github.com/mattn/go-runewidth"
 
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/vt"
 )
 
@@ -278,7 +279,7 @@ func (m *Model) selectedSearchHit() (string, int, bool) {
 // drawSearchView paints the search view under the header.
 func (m *Model) drawSearchView(g *vt.Grid) (cx, cy int, cursor bool) {
 	c := &m.csearch
-	labels := [3]string{"› ", "include › ", "exclude › "}
+	labels := [3]string{"› ", i18n.T("include › "), i18n.T("exclude › ")}
 	shown := c.field
 	if !c.editing {
 		shown = fieldQuery
@@ -295,7 +296,7 @@ func (m *Model) drawSearchView(g *vt.Grid) (cx, cy int, cursor bool) {
 	}
 	switch {
 	case text == "" && !c.editing:
-		put(g, x, 2, "search in files (i)", styleDim, m.cols)
+		put(g, x, 2, i18n.T("search in files (i)"), styleDim, m.cols)
 	default:
 		cx = put(g, x, 2, text, styleNormal, m.cols)
 		cy, cursor = 2, c.editing
@@ -322,13 +323,13 @@ func (m *Model) drawSearchView(g *vt.Grid) (cx, cy int, cursor bool) {
 	statusStyle := styleDim
 	switch {
 	case c.err != nil:
-		status, statusStyle = c.err.Error(), styleErr
+		status, statusStyle = i18n.Reason(c.err.Error()), styleErr
 	case c.running || !c.due.IsZero():
-		status = "searching…"
+		status = i18n.T("searching…")
 	case strings.TrimSpace(c.opts.Query) == "":
-		status = "tab: include, exclude · alt+c w r"
+		status = i18n.T("tab: include, exclude · alt+c w r")
 	case len(c.results) == 0:
-		status = "no results"
+		status = i18n.T("no results")
 	default:
 		files := 0
 		for _, r := range c.rows {
@@ -336,9 +337,9 @@ func (m *Model) drawSearchView(g *vt.Grid) (cx, cy int, cursor bool) {
 				files++
 			}
 		}
-		status = strconv.Itoa(len(c.results)) + " in " + strconv.Itoa(files) + " files"
+		status = strconv.Itoa(len(c.results)) + i18n.T(" in ") + strconv.Itoa(files) + i18n.T(" files")
 		if c.truncated {
-			status += " (first " + strconv.Itoa(maxGrepMatches) + ")"
+			status += i18n.T(" (first ") + strconv.Itoa(maxGrepMatches) + ")"
 		}
 	}
 	put(g, 1, 4, truncate(status, m.cols-2), statusStyle, m.cols)

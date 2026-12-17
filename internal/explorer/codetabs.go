@@ -6,6 +6,7 @@ import (
 
 	"github.com/mattn/go-runewidth"
 
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/vt"
 )
 
@@ -170,7 +171,7 @@ type tabZone struct {
 func (p *Preview) tabZones() (zones []tabZone, before, after bool) {
 	room := p.cols - 2 // a mark at each end
 	if p.canEdit() {
-		room -= runewidth.StringWidth(editButton)
+		room -= runewidth.StringWidth(editLabel())
 	}
 	labels, widths := make([]string, len(p.pages)), make([]int, len(p.pages))
 	for i, pg := range p.pages {
@@ -218,7 +219,7 @@ func (p *Preview) canEdit() bool {
 
 // tabPress is a press on the first row.
 func (p *Preview) tabPress(ev Mouse) {
-	if p.canEdit() && ev.Button == 0 && ev.X >= p.cols-runewidth.StringWidth(editButton) {
+	if p.canEdit() && ev.Button == 0 && ev.X >= p.cols-runewidth.StringWidth(editLabel()) {
 		p.Key(Key{Name: "o"})
 		return
 	}
@@ -271,13 +272,13 @@ func (p *Preview) drawTabs(g *vt.Grid) {
 		put(g, end, 0, "›", styleBold, p.cols)
 	}
 	if p.canEdit() {
-		put(g, p.cols-runewidth.StringWidth(editButton), 0, editButton, styleGreen, p.cols)
+		put(g, p.cols-runewidth.StringWidth(editLabel()), 0, editLabel(), styleGreen, p.cols)
 	}
 }
 
 // drawNothing is the pane with no file open.
 func (p *Preview) drawNothing(g *vt.Grid) {
-	for i, text := range []string{"no file open", "click one in files to read it here"} {
+	for i, text := range []string{i18n.T("no file open"), i18n.T("click one in files to read it here")} {
 		x := max((p.cols-runewidth.StringWidth(text))/2, 1)
 		put(g, x, p.rows/2-1+i, truncate(text, p.cols-2), styleDim, p.cols)
 	}

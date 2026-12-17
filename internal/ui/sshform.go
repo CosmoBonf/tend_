@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/vt"
 	"github.com/mattn/go-runewidth"
 )
@@ -68,13 +69,13 @@ func SSHFormLayout(f *SSHForm, cols, rows int) SSHFormGeometry {
 		g.Fields[i] = Rect{X: box.X + 12, Y: box.Y + 3 + i, Cols: max(box.Cols-15, 0), Rows: 1}
 	}
 	bx := box.X + 2
-	for _, b := range []IssueButton{{ID: SSHFormSave, Label: "[ Save ]"}, {ID: SSHFormCancel, Label: "[ Cancel ]"}} {
+	for _, b := range []IssueButton{{ID: SSHFormSave, Label: i18n.T("[ Save ]")}, {ID: SSHFormCancel, Label: i18n.T("[ Cancel ]")}} {
 		b.Rect = Rect{X: bx, Y: box.Y + box.Rows - 2, Cols: runewidth.StringWidth(b.Label), Rows: 1}
 		bx += b.Cols + 1
 		g.Buttons = append(g.Buttons, b)
 	}
 	if f != nil && f.Focus == SSHFieldGroup && f.Error == "" {
-		x, right := box.X+2+len("groups: "), box.X+box.Cols-2
+		x, right := box.X+2+runewidth.StringWidth(i18n.T("groups: ")), box.X+box.Cols-2
 		for i, name := range f.Groups {
 			label := "[" + name + "]"
 			w := runewidth.StringWidth(label)
@@ -138,10 +139,10 @@ func drawSSHForm(dst *vt.Grid, f *SSHForm, theme Theme) {
 	drawCloseMark(dst, box, withBold(theme.NotesAccent))
 	right := box.X + box.Cols - 1
 	writeString(dst, box.X+2, box.Y, " "+truncate(f.Title, box.Cols-12)+" ", withBold(theme.NotesAccent), right)
-	writeString(dst, box.X+2, box.Y+1, truncate("password only for a machine with no key; empty port is 22", box.Cols-4), theme.NotesSub, right)
+	writeString(dst, box.X+2, box.Y+1, truncate(i18n.T("password only for a machine with no key; empty port is 22"), box.Cols-4), theme.NotesSub, right)
 	for i, r := range g.Fields {
 		on := i == f.Focus
-		writeString(dst, box.X+2, r.Y, sshFieldLabels[i], theme.NotesSub, right)
+		writeString(dst, box.X+2, r.Y, i18n.T(sshFieldLabels[i]), theme.NotesSub, right)
 		style := theme.NotesButton
 		if !on {
 			style = theme.NotesFence
@@ -158,14 +159,14 @@ func drawSSHForm(dst *vt.Grid, f *SSHForm, theme Theme) {
 			setCell(dst, x, r.Y, '▏', style)
 		}
 	}
-	msg, style := "tab next field · enter save · esc cancel", theme.NotesSub
+	msg, style := i18n.T("tab next field · enter save · esc cancel"), theme.NotesSub
 	switch {
 	case f.Error != "":
 		msg, style = f.Error, withBold(theme.Notes)
 	case f.Focus == SSHFieldGroup && len(f.Groups) == 0:
-		msg = "type a name to make a group"
+		msg = i18n.T("type a name to make a group")
 	case f.Focus == SSHFieldGroup:
-		msg = "groups: "
+		msg = i18n.T("groups: ")
 	}
 	writeString(dst, box.X+2, box.Y+10, truncate(msg, box.Cols-4), style, right)
 	for _, b := range g.GroupChips {

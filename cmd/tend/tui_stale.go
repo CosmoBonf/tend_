@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/proto"
 )
 
@@ -28,20 +29,20 @@ func staleServerOverlay(m mismatch, self, session string) []string {
 	if build == "" {
 		// Old enough that it predates the field naming the build, which is
 		// itself the answer to "how old".
-		build = "an older build"
+		build = i18n.T("an older build")
 	}
-	title := "This session runs an older server"
+	title := i18n.T("This session runs an older server")
 	switch {
 	case m.serverAhead && m.clientAhead:
-		title = "This client and this session have diverged"
+		title = i18n.T("This client and this session have diverged")
 	case m.serverAhead:
-		title = "This session is newer than this client"
+		title = i18n.T("This session is newer than this client")
 	}
 	lines := []string{
 		title,
 		"",
-		"server:  " + build,
-		"client:  " + self,
+		i18n.T("server:  ") + build,
+		i18n.T("client:  ") + self,
 		"",
 	}
 
@@ -49,18 +50,18 @@ func staleServerOverlay(m mismatch, self, session string) []string {
 		// This process is the old code and cannot replace itself. Restarting
 		// the server would cost the panes and leave the client where it was.
 		lines = append(lines,
-			"Anything added since this client started is",
-			"missing from it, however new the server is.",
+			i18n.T("Anything added since this client started is"),
+			i18n.T("missing from it, however new the server is."),
 			"",
-			"Detach and run tend again to pick it up.",
+			i18n.T("Detach and run tend again to pick it up."),
 			"",
-			"ctrl+b d   detach",
-			"enter      carry on with what this client has",
+			i18n.T("ctrl+b d   detach"),
+			i18n.T("enter      carry on with what this client has"),
 		)
 		if m.clientAhead {
 			lines = append(lines, "",
-				"Each also has something the other lacks, so",
-				"replacing the server alone will not settle it.")
+				i18n.T("Each also has something the other lacks, so"),
+				i18n.T("replacing the server alone will not settle it."))
 		}
 		return lines
 	}
@@ -68,24 +69,24 @@ func staleServerOverlay(m mismatch, self, session string) []string {
 		// A server that can hand its panes over costs nothing to replace, so
 		// the warning about losing programs would be a false one.
 		return append(lines,
-			"Anything this client can do that the old server",
-			"cannot will fail until it is replaced.",
+			i18n.T("Anything this client can do that the old server"),
+			i18n.T("cannot will fail until it is replaced."),
 			"",
-			"r      replace it now: everything in it keeps running",
-			"enter  keep it and carry on",
+			i18n.T("r      replace it now: everything in it keeps running"),
+			i18n.T("enter  keep it and carry on"),
 			"",
-			"Elsewhere: "+handoffCommand(session),
+			i18n.T("Elsewhere: ")+handoffCommand(session),
 		)
 	}
 	return append(lines,
-		"Anything this client can do that the old server",
-		"cannot will fail until it is replaced.",
+		i18n.T("Anything this client can do that the old server"),
+		i18n.T("cannot will fail until it is replaced."),
 		"",
-		"r      restart it now: the layout and scrollback come",
-		"       back, the programs running in it do not",
-		"enter  keep it and carry on",
+		i18n.T("r      restart it now: the layout and scrollback come"),
+		i18n.T("       back, the programs running in it do not"),
+		i18n.T("enter  keep it and carry on"),
 		"",
-		"Elsewhere: "+restartCommand(session),
+		i18n.T("Elsewhere: ")+restartCommand(session),
 	)
 }
 
@@ -201,13 +202,13 @@ func (t *tui) restartServer() error {
 		// fails to start leaves the old server as it was, so the failure is
 		// something to say, not something to die of — and not a reason to fall
 		// back to a restart nobody agreed to the cost of.
-		t.setMessage("replacing the server", false)
+		t.setMessage(i18n.T("replacing the server"), false)
 		if err := t.client.Handoff(); err != nil {
-			t.setMessage("the server could not be replaced: "+err.Error(), true)
+			t.setMessage(i18n.T("the server could not be replaced: ")+err.Error(), true)
 		}
 		return nil
 	}
-	t.setMessage("restarting the server", false)
+	t.setMessage(i18n.T("restarting the server"), false)
 	if err := t.client.Shutdown(); err != nil && !errors.Is(err, proto.ErrUnknownMethod) {
 		return err
 	}

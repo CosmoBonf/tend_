@@ -15,6 +15,7 @@ import (
 
 	"github.com/auth-com-br/tend/internal/client"
 	"github.com/auth-com-br/tend/internal/config"
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/notify"
 	"github.com/auth-com-br/tend/internal/proto"
 	"github.com/auth-com-br/tend/internal/session"
@@ -65,6 +66,7 @@ func runAttach(args []string) error {
 		// than refusing to start.
 		return err
 	}
+	i18n.Set(cfg.UI.Language)
 
 	if !term.IsTerminal(int(os.Stdin.Fd())) || !term.IsTerminal(int(os.Stdout.Fd())) {
 		return fmt.Errorf("attach needs a terminal; use \"tend follow\" when output is redirected")
@@ -554,7 +556,7 @@ func (t *tui) run() error {
 // re-read rather than assumed: the session on the other side may be a
 // different one.
 func (t *tui) reconnect() error {
-	t.setMessage("lost the session; reconnecting…", true)
+	t.setMessage(i18n.T("lost the session; reconnecting…"), true)
 
 	deadline := time.Now().Add(reconnectWindow)
 	delay := 100 * time.Millisecond
@@ -590,7 +592,7 @@ func (t *tui) reconnect() error {
 			if err := t.refresh(); err != nil {
 				return err
 			}
-			t.setMessage("reconnected", false)
+			t.setMessage(i18n.T("reconnected"), false)
 			return nil
 		}
 
@@ -601,7 +603,7 @@ func (t *tui) reconnect() error {
 			delay *= 2
 		}
 	}
-	return fmt.Errorf("lost the session %q and could not reconnect", t.session)
+	return fmt.Errorf(i18n.T("lost the session %q and could not reconnect"), t.session)
 }
 
 // --- session setup ---------------------------------------------------------
@@ -1280,7 +1282,7 @@ func (t *tui) buildFrame() ui.Frame {
 		case seg.Zoom && t.zoom:
 			// Zoom is this client's view, so the server leaves the slot and
 			// the client fills it.
-			frame.Status = append(frame.Status, ui.StatusEntry{Text: "ZOOM", Accent: true})
+			frame.Status = append(frame.Status, ui.StatusEntry{Text: i18n.T("ZOOM"), Accent: true})
 		case !seg.Zoom && seg.Text != "":
 			frame.Status = append(frame.Status, ui.StatusEntry{Text: seg.Text})
 		}
@@ -1737,7 +1739,7 @@ func (t *tui) command(action ui.Action) error {
 		}
 		machine, next := t.agentStep(focus, step)
 		if next == 0 {
-			t.setMessage("no agents in this session", false)
+			t.setMessage(i18n.T("no agents in this session"), false)
 			return nil
 		}
 		if machine != "" {
@@ -1881,7 +1883,7 @@ func (t *tui) command(action ui.Action) error {
 		pane, machine := t.lastNotice, t.lastNoticeMachine
 		t.mu.Unlock()
 		if pane == 0 {
-			t.setMessage("no notification to go to", false)
+			t.setMessage(i18n.T("no notification to go to"), false)
 			return nil
 		}
 		return t.goToNotice(machine, pane)

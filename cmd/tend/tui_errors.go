@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os/exec"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"github.com/auth-com-br/tend/internal/capture"
 	"github.com/auth-com-br/tend/internal/config"
 	"github.com/auth-com-br/tend/internal/glitchtip"
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/keyring"
 	"github.com/auth-com-br/tend/internal/proto"
 	sessionpkg "github.com/auth-com-br/tend/internal/session"
@@ -126,7 +128,7 @@ func (t *tui) readKeyringTokens() {
 		}
 	}
 	if len(missing) > 0 {
-		t.errorSay("the keyring did not give the token for " + strings.Join(missing, ", ") + "; add the server again")
+		t.errorSay(i18n.T("the keyring did not give the token for ") + strings.Join(missing, ", ") + i18n.T("; add the server again"))
 	}
 }
 
@@ -265,7 +267,7 @@ func (t *tui) toggleErrorLink() {
 	project := t.shownProjectLocked()
 	if root == "" || !ok {
 		t.mu.Unlock()
-		t.errorSay("no project folder is known for this pane")
+		t.errorSay(i18n.T("no project folder is known for this pane"))
 		return
 	}
 	p, tied := src.Projects[root]
@@ -303,7 +305,7 @@ func (t *tui) toggleErrorLink() {
 	go func() {
 		for _, w := range writes {
 			if err := config.Set(w.section, "projects", config.InlineTable(w.table)); err != nil {
-				t.errorSay("could not tie the folder: " + err.Error())
+				t.errorSay(i18n.T("could not tie the folder: ") + err.Error())
 				return
 			}
 			t.mu.Lock()
@@ -319,9 +321,9 @@ func (t *tui) toggleErrorLink() {
 		if project != "" {
 			what += " · " + project
 		}
-		message := filepath.Base(root) + " now opens on " + what
+		message := filepath.Base(root) + i18n.T(" now opens on ") + what
 		if untie {
-			message = filepath.Base(root) + " no longer opens on " + what
+			message = filepath.Base(root) + i18n.T(" no longer opens on ") + what
 		}
 		t.mu.Lock()
 		t.showLinkLocked()
@@ -351,7 +353,7 @@ func (t *tui) useErrorSource(i int) {
 	t.mu.Unlock()
 	go func() {
 		if err := config.Set("errors", "source", config.Quote(name)); err != nil {
-			t.errorSay("showing " + name + ", but it could not be remembered: " + err.Error())
+			t.errorSay(i18n.T("showing ") + name + i18n.T(", but it could not be remembered: ") + err.Error())
 		}
 	}()
 	go t.loadErrorProjects()
@@ -475,7 +477,7 @@ func (t *tui) reloadErrors() {
 		}
 		v.Error = ""
 		if err != nil {
-			v.Message = "some of it could not be read: " + err.Error()
+			v.Message = i18n.T("some of it could not be read: ") + err.Error()
 		}
 		var at string
 		if v.Cursor < len(v.Errors) {
@@ -912,7 +914,7 @@ func (t *tui) openError() {
 		d := v.Detail
 		d.Loading = false
 		if err != nil {
-			v.Message = "could not read its latest event: " + err.Error()
+			v.Message = i18n.T("could not read its latest event: ") + err.Error()
 			return
 		}
 		t.errorState.event = &e
@@ -949,7 +951,7 @@ func (t *tui) errorPrompt() (glitchtip.Issue, string, error) {
 	}
 	t.mu.Unlock()
 	if !ok || c == nil {
-		return issue, "", fmt.Errorf("no error chosen")
+		return issue, "", errors.New(i18n.T("no error chosen"))
 	}
 	if event == nil {
 		e, err := c.Latest(issue.Org, issue.ID)
@@ -991,7 +993,7 @@ func (t *tui) fixError() bool {
 	t.mu.Lock()
 	pane := t.errorState.pane
 	t.mu.Unlock()
-	t.errorSay("reading the error…")
+	t.errorSay(i18n.T("reading the error…"))
 	go func() {
 		issue, prompt, err := t.errorPrompt()
 		if err != nil {
@@ -1003,12 +1005,12 @@ func (t *tui) fixError() bool {
 			err = t.client.ContextSend(pane, []uint64{item.ID})
 		}
 		if err != nil {
-			t.errorSay("could not hand it over: " + err.Error())
+			t.errorSay(i18n.T("could not hand it over: ") + err.Error())
 			return
 		}
 		t.closeErrors()
 		_ = t.jumpToPane(pane)
-		t.setMessage(issue.ShortID+" typed into the pane — read it over and press enter to send", false)
+		t.setMessage(issue.ShortID+i18n.T(" typed into the pane — read it over and press enter to send"), false)
 	}()
 	return false
 }
@@ -1022,10 +1024,10 @@ func (t *tui) errorToContext() {
 			_, err = t.client.ContextAdd(errorItem(issue, prompt))
 		}
 		if err != nil {
-			t.errorSay("could not put it in the context: " + err.Error())
+			t.errorSay(i18n.T("could not put it in the context: ") + err.Error())
 			return
 		}
-		t.errorSay(issue.ShortID + " is in the context (prefix+C)")
+		t.errorSay(issue.ShortID + i18n.T(" is in the context (prefix+C)"))
 	}()
 }
 
@@ -1039,7 +1041,7 @@ func (t *tui) fixErrorInWorktree() bool {
 	session := t.session
 	agentName := t.agentForLocked(t.errorState.pane)
 	t.mu.Unlock()
-	t.errorSay("making a worktree…")
+	t.errorSay(i18n.T("making a worktree…"))
 	go func() {
 		issue, prompt, err := t.errorPrompt()
 		if err != nil {
@@ -1072,7 +1074,7 @@ func (t *tui) errorWorktree(session string, ws uint64, branch, label, agentName,
 	where := map[string]any{"workspace_id": api.WorkspaceID(sessionpkg.WorkspaceID(ws))}
 	list, err := apiCall(session, api.MethodWorktreeList, where, true)
 	if err != nil {
-		return 0, 0, "", fmt.Errorf("this space is not a repository to fix it in: %w", err)
+		return 0, 0, "", fmt.Errorf(i18n.T("this space is not a repository to fix it in: %w"), err)
 	}
 	trees, _ := list["worktrees"].([]any)
 	for _, raw := range trees {
@@ -1083,7 +1085,7 @@ func (t *tui) errorWorktree(session string, ws uint64, branch, label, agentName,
 			if err != nil {
 				return 0, 0, "", err
 			}
-			return workspaceOf(opened), 0, label + " already has a worktree: " + branch, nil
+			return workspaceOf(opened), 0, label + i18n.T(" already has a worktree: ") + branch, nil
 		}
 	}
 	created, err := apiCall(session, api.MethodWorktreeCreate, map[string]any{
@@ -1096,7 +1098,7 @@ func (t *tui) errorWorktree(session string, ws uint64, branch, label, agentName,
 	wt, _ := created["worktree"].(map[string]any)
 	path, _ := wt["path"].(string)
 	if wsID == 0 || path == "" {
-		return 0, 0, "", fmt.Errorf("the worktree was made, but tend could not tell where")
+		return 0, 0, "", errors.New(i18n.T("the worktree was made, but tend could not tell where"))
 	}
 	argv := append(append([]string{}, issueAgents[agentName]...), prompt)
 	tab, _, err := t.client.NewTab(wsID, label+" "+agentName, proto.PaneSpec{
@@ -1105,9 +1107,9 @@ func (t *tui) errorWorktree(session string, ws uint64, branch, label, agentName,
 		Agent:   agentName,
 	})
 	if err != nil {
-		return wsID, 0, "", fmt.Errorf("the worktree %s is made, but %s did not start: %w", branch, agentName, err)
+		return wsID, 0, "", fmt.Errorf(i18n.T("the worktree %s is made, but %s did not start: %w"), branch, agentName, err)
 	}
-	return wsID, tab, fmt.Sprintf("%s: %s on %s", label, agentName, branch), nil
+	return wsID, tab, fmt.Sprintf(i18n.T("%s: %s on %s"), label, agentName, branch), nil
 }
 
 // setErrorStatus marks the current error on the server, and reads the list
@@ -1120,10 +1122,10 @@ func (t *tui) setErrorStatus(status string) {
 	if !ok || c == nil {
 		return
 	}
-	t.errorSay("asking GlitchTip…")
+	t.errorSay(i18n.T("asking GlitchTip…"))
 	go func() {
 		if err := c.SetStatus(issue.Org, issue.ID, status); err != nil {
-			t.errorSay("GlitchTip said: " + err.Error())
+			t.errorSay(i18n.T("GlitchTip said: ") + err.Error())
 			return
 		}
 		t.mu.Lock()
@@ -1131,7 +1133,7 @@ func (t *tui) setErrorStatus(status string) {
 			v.Detail.Status = status
 		}
 		t.mu.Unlock()
-		t.errorSay(issue.ShortID + " is " + status)
+		t.errorSay(issue.ShortID + i18n.T(" is ") + status)
 		t.reloadErrors()
 	}()
 }
@@ -1143,7 +1145,7 @@ func (t *tui) openErrorInBrowser() {
 	if !ok {
 		return
 	}
-	message := "opened " + issue.URL
+	message := i18n.T("opened ") + issue.URL
 	if err := openURL(issue.URL); err != nil {
 		message = issue.URL + " — " + err.Error()
 	}
@@ -1258,7 +1260,7 @@ func (t *tui) removeErrorSource(src config.NamedErrorSource) {
 		v := t.errors
 		if err != nil {
 			if v != nil && v.Manage != nil {
-				v.Manage.Message = "could not remove it: " + err.Error()
+				v.Manage.Message = i18n.T("could not remove it: ") + err.Error()
 			}
 			t.dirty = true
 			t.mu.Unlock()
@@ -1275,7 +1277,7 @@ func (t *tui) removeErrorSource(src config.NamedErrorSource) {
 			if len(t.config.ErrorSources()) == 0 {
 				v.Manage = nil
 			} else if v.Manage != nil {
-				v.Manage.Message = "removed " + hostOf(src.URL)
+				v.Manage.Message = i18n.T("removed ") + hostOf(src.URL)
 			}
 		}
 		t.mu.Unlock()
@@ -1297,7 +1299,7 @@ func (t *tui) removeErrorSource(src config.NamedErrorSource) {
 		if v := t.errors; v != nil {
 			t.showSourceLocked()
 			if !v.Connected {
-				v.Errors, v.Scopes, v.Message = nil, nil, "removed "+hostOf(src.URL)+"; no server is kept"
+				v.Errors, v.Scopes, v.Message = nil, nil, i18n.T("removed ")+hostOf(src.URL)+i18n.T("; no server is kept")
 			}
 		}
 		t.dirty = true
@@ -1394,7 +1396,7 @@ func (t *tui) saveErrorsConnect() {
 	c := v.Connect
 	url, token := strings.TrimRight(strings.TrimSpace(c.URL), "/"), strings.TrimSpace(c.Token)
 	if url == "" || url == "https:" || url == "http:" || token == "" {
-		c.Error = "a server and a token, both"
+		c.Error = i18n.T("a server and a token, both")
 		t.dirty = true
 		t.mu.Unlock()
 		return
@@ -1471,6 +1473,6 @@ func (t *tui) saveErrorsConnect() {
 		}
 		t.mu.Unlock()
 		t.useErrorSource(at)
-		t.errorSay(fmt.Sprintf("connected to %s: %d organizations", hostOf(url), len(orgs)))
+		t.errorSay(fmt.Sprintf(i18n.T("connected to %s: %d organizations"), hostOf(url), len(orgs)))
 	}()
 }

@@ -17,6 +17,7 @@ import (
 
 	"github.com/mattn/go-runewidth"
 
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/vt"
 )
 
@@ -160,7 +161,7 @@ func ciGh(gh string, args ...string) ([]byte, error) {
 	out, err := cmd.Output()
 	switch {
 	case ctx.Err() != nil:
-		return nil, errors.New("gh took too long to answer")
+		return nil, errors.New(i18n.T("gh took too long to answer"))
 	case err != nil:
 		if msg := strings.TrimSpace(stderr.String()); msg != "" {
 			return out, errors.New(strings.SplitN(msg, "\n", 2)[0])
@@ -332,7 +333,7 @@ func (m *Model) applyRuns(key string, runs []CIRun, jobs map[int64][]CIJob, err 
 		return // the branch moved while gh was asked; the next poll asks again
 	}
 	if err != nil {
-		c.err, c.next = err.Error(), now.Add(ciPollFailed)
+		c.err, c.next = i18n.Reason(err.Error()), now.Add(ciPollFailed)
 		return
 	}
 	c.err = ""
@@ -367,16 +368,16 @@ func (m *Model) applyRuns(key string, runs []CIRun, jobs map[int64][]CIJob, err 
 // ciFinished says that a run seen running has ended: in the footer, and on
 // the desktop for somebody looking elsewhere.
 func (m *Model) ciFinished(r CIRun, s ciState) {
-	word := "passed"
+	word := i18n.T("passed")
 	if s == ciFailed {
-		word = "failed"
+		word = i18n.T("failed")
 	}
-	msg := "CI " + word + ": " + r.Workflow + " on " + r.Branch
+	msg := "CI " + word + ": " + r.Workflow + i18n.T(" on ") + r.Branch
 	m.say(msg, s == ciFailed)
 	if !ciFirstToSay(r.ID) {
 		return
 	}
-	desktopNotify("tend · CI "+word, r.Workflow+" on "+r.Branch+" — "+r.Title)
+	desktopNotify("tend · CI "+word, r.Workflow+i18n.T(" on ")+r.Branch+" — "+r.Title)
 }
 
 // desktopNotify raises a desktop notification where the system has a way,
@@ -472,11 +473,11 @@ func (m *Model) ciRows() []ciRow {
 // openCI shows the branch's runs.
 func (m *Model) openCI() {
 	if m.ci.ghPath() == "" {
-		m.say("CI needs the GitHub CLI: install gh and run gh auth login", true)
+		m.say(i18n.T("CI needs the GitHub CLI: install gh and run gh auth login"), true)
 		return
 	}
 	if m.ci.slug == "" && m.ci.key != "" {
-		m.say("this branch does not push to GitHub", true)
+		m.say(i18n.T("this branch does not push to GitHub"), true)
 		return
 	}
 	c := &m.ci
@@ -576,14 +577,14 @@ func (m *Model) ciKey(k Key) {
 		}
 	case "y":
 		if row.job < 0 {
-			m.say("y copies a job's log: on a job or one of its steps", false)
+			m.say(i18n.T("y copies a job's log: on a job or one of its steps"), false)
 			break
 		}
 		m.ciCopyLog(c.jobs[run.ID][row.job])
 	}
 	if k.Rune == 'R' {
 		m.ci.next = time.Time{}
-		m.say("reading the runs again…", false)
+		m.say(i18n.T("reading the runs again…"), false)
 	}
 }
 
@@ -615,7 +616,7 @@ func (m *Model) ciCursorTo(want ciRow) {
 // failed in it.
 func (m *Model) ciRerun(r CIRun) {
 	if ciStateOf(r.Status, r.Conclusion) == ciRunning {
-		m.say("still running", false)
+		m.say(i18n.T("still running"), false)
 		return
 	}
 	gh, slug, id := m.ci.gh, m.ci.slug, strconv.FormatInt(r.ID, 10)
@@ -631,12 +632,12 @@ func (m *Model) ciRerun(r CIRun) {
 				m.fail(err)
 				return
 			}
-			m.say("running "+r.Workflow+" again", false)
+			m.say(i18n.T("running ")+r.Workflow+i18n.T(" again"), false)
 			delete(m.ci.jobs, r.ID)
 			m.ci.next = time.Time{}
 		}
 	}
-	m.say("asking GitHub to run it again…", false)
+	m.say(i18n.T("asking GitHub to run it again…"), false)
 }
 
 // ciLog shows a job's log in the preview tab, at the first error when it
@@ -650,7 +651,7 @@ func (m *Model) ciLog(r CIRun, j CIJob) {
 func (m *Model) ciCopyLog(j CIJob) {
 	m.ciWithLog(j, func(m *Model, text, path string, line int) {
 		m.copyText(text)
-		m.say(fmt.Sprintf("copied the log of %s (%d lines)", j.Name, strings.Count(text, "\n")), false)
+		m.say(fmt.Sprintf(i18n.T("copied the log of %s (%d lines)"), j.Name, strings.Count(text, "\n")), false)
 	})
 }
 
@@ -658,7 +659,7 @@ func (m *Model) ciCopyLog(j CIJob) {
 // and kept in a file, to then.
 func (m *Model) ciWithLog(j CIJob, then func(m *Model, text, path string, line int)) {
 	if ciStateOf(j.Status, j.Conclusion) == ciRunning {
-		m.say("the log is GitHub's once the job ends; o opens it running", false)
+		m.say(i18n.T("the log is GitHub's once the job ends; o opens it running"), false)
 		return
 	}
 	gh, slug, id := m.ci.gh, m.ci.slug, j.ID
@@ -679,7 +680,7 @@ func (m *Model) ciWithLog(j CIJob, then func(m *Model, text, path string, line i
 		}
 		return func(m *Model) { then(m, text, path, line) }
 	}
-	m.say("reading the log of "+j.Name+"…", false)
+	m.say(i18n.T("reading the log of ")+j.Name+"…", false)
 }
 
 var ciTimestamp = regexp.MustCompile(`^\x{feff}?\d{4}-\d\d-\d\dT[0-9:.]+Z ?`)
@@ -763,12 +764,12 @@ func (m *Model) drawCI(g *vt.Grid) {
 	}
 	rows := m.ciRows()
 	if len(rows) == 0 {
-		msg := "no runs of this branch on GitHub Actions"
+		msg := i18n.T("no runs of this branch on GitHub Actions")
 		switch {
 		case c.err != "":
 			msg = c.err
 		case c.key == "" || c.busy:
-			msg = "reading the runs…"
+			msg = i18n.T("reading the runs…")
 		}
 		// Wrapped, not cut: gh's reason ends in what to do about it
 		// ("… please run: gh auth login"), past the width of a docked panel.
@@ -795,7 +796,7 @@ func (m *Model) drawCI(g *vt.Grid) {
 			glyph, gs = ciGlyph(ciStateOf(run.Status, run.Conclusion))
 			indent, name = mark, run.Workflow+" · "+run.Title
 			if m.status != nil && run.SHA == m.status.Head {
-				name = run.Workflow + " · this commit"
+				name = run.Workflow + i18n.T(" · this commit")
 			}
 			right = ciAge(run.CreatedAt)
 		case row.step < 0:
@@ -828,7 +829,7 @@ func (m *Model) drawCI(g *vt.Grid) {
 			put(g, m.cols-rw-1, y, right, style, m.cols)
 		}
 	}
-	put(g, 1, m.rows-1, truncate("enter open · L log · y copy log · r rerun · o browser · esc", m.cols-2), styleDim, m.cols)
+	put(g, 1, m.rows-1, truncate(i18n.T("enter open · L log · y copy log · r rerun · o browser · esc"), m.cols-2), styleDim, m.cols)
 }
 
 // wrapWords breaks text at spaces into lines of at most width cells; a word

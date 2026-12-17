@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/proto"
 	"github.com/auth-com-br/tend/internal/ui"
 )
@@ -260,7 +261,7 @@ func (t *tui) runMenu(m ui.Menu, item ui.MenuItem) error {
 		c, ok := t.ssh.store.Find(m.SSH)
 		t.mu.Unlock()
 		if ok {
-			go t.copyToClipboard(c.Command(), "copied the ssh command")
+			go t.copyToClipboard(c.Command(), i18n.T("copied the ssh command"))
 		}
 		return nil
 	case ui.MenuSSHDelete:
@@ -303,7 +304,7 @@ func (t *tui) runMenu(m ui.Menu, item ui.MenuItem) error {
 
 	case ui.MenuGroupDir:
 		if !t.client.Supports(proto.MethodGroupSetDir) {
-			t.setMessage("this needs a newer server: run tend handoff", true)
+			t.setMessage(i18n.T("this needs a newer server: run tend handoff"), true)
 			return nil
 		}
 		if t.client.Supports(proto.MethodDirList) {

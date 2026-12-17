@@ -5,6 +5,7 @@ import (
 	"unicode"
 
 	"github.com/auth-com-br/tend/internal/config"
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/integration"
 	"github.com/auth-com-br/tend/internal/proto"
 	"github.com/auth-com-br/tend/internal/ui"
@@ -21,17 +22,17 @@ import (
 // moment, so the list the manager last read is used when there is one.
 func (t *tui) openGroupAgentMenu(group string, x, y int) {
 	if !t.client.Supports(proto.MethodAgentsCatalog) {
-		t.setMessage("this server is older than the agent list; "+handoffCommand(t.session)+" moves it to this build", true)
+		t.setMessage(i18n.T("this server is older than the agent list; ")+handoffCommand(t.session)+i18n.T(" moves it to this build"), true)
 		return
 	}
 	t.mu.Lock()
 	list := t.agentStatus
 	t.mu.Unlock()
 	if list == nil {
-		t.setMessage("looking for the agents installed here…", false)
+		t.setMessage(i18n.T("looking for the agents installed here…"), false)
 		res, err := t.client.AgentsCatalog()
 		if err != nil {
-			t.setMessage("could not list the agents: "+refusalText(err), true)
+			t.setMessage(i18n.T("could not list the agents: ")+refusalText(err), true)
 			return
 		}
 		list = res.Agents
@@ -42,7 +43,7 @@ func (t *tui) openGroupAgentMenu(group string, x, y int) {
 	}
 	choices := withAccounts(installedAgents(list), t.accounts())
 	if len(choices) == 0 {
-		t.setMessage("no agent is installed here; ctrl+b A installs one", true)
+		t.setMessage(i18n.T("no agent is installed here; ctrl+b A installs one"), true)
 		return
 	}
 	t.openMenu(ui.GroupAgentMenu(group, choices, x, y))
@@ -91,7 +92,7 @@ func (t *tui) addAccount(agentID, name string) error {
 	if t.host != "" {
 		// The directory and the settings would be this machine's, and the
 		// agent runs on the other one.
-		t.setMessage("an account is added on the machine the session runs on: tend config there", true)
+		t.setMessage(i18n.T("an account is added on the machine the session runs on: tend config there"), true)
 		return nil
 	}
 	acc := config.Account{Name: name, Agent: agentID, Home: "~/." + agentID + "-" + accountSlug(name)}
@@ -104,7 +105,7 @@ func (t *tui) addAccount(agentID, name string) error {
 		t.config.Accounts = cfg.Accounts
 		t.mu.Unlock()
 	}
-	t.setMessage(name+" added: log in to it in the space that opens", false)
+	t.setMessage(name+i18n.T(" added: log in to it in the space that opens"), false)
 	return t.startAgentInGroup("", ui.AgentChoiceArg(ui.AgentChoice{ID: agentID, Account: name}))
 }
 
@@ -205,7 +206,7 @@ func (t *tui) startAgentInGroup(group, arg string) error {
 		return spec
 	})
 	if err != nil {
-		t.setMessage(agent.Name+" did not start: "+refusalText(err), true)
+		t.setMessage(agent.Name+i18n.T(" did not start: ")+refusalText(err), true)
 	}
 	return nil
 }

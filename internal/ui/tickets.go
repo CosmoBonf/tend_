@@ -7,6 +7,7 @@ import (
 
 	"github.com/mattn/go-runewidth"
 
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/vt"
 )
 
@@ -139,24 +140,24 @@ type TicketsGeometry struct {
 func ticketButtons(v *TicketsView) []IssueButton {
 	switch {
 	case !v.Connected:
-		return []IssueButton{{ID: TicketsConnB, Label: "[ Connect ]"}, {ID: TicketsClose, Label: "[ Close ]"}}
+		return []IssueButton{{ID: TicketsConnB, Label: i18n.T("[ Connect ]")}, {ID: TicketsClose, Label: i18n.T("[ Close ]")}}
 	case v.Detail != nil:
 		return []IssueButton{
-			{ID: TicketsBack, Label: "[ Back ]"},
-			{ID: TicketsFix, Label: "[ Fix with agent ]"},
-			{ID: TicketsWork, Label: "[ Fix in worktree ]"},
-			{ID: TicketsComment, Label: "[ Comment ]"},
-			{ID: TicketsDone, Label: "[ Mark done ]"},
-			{ID: TicketsBrowser, Label: "[ In browser ]"},
-			{ID: TicketsClose, Label: "[ Close ]"},
+			{ID: TicketsBack, Label: i18n.T("[ Back ]")},
+			{ID: TicketsFix, Label: i18n.T("[ Fix with agent ]")},
+			{ID: TicketsWork, Label: i18n.T("[ Fix in worktree ]")},
+			{ID: TicketsComment, Label: i18n.T("[ Comment ]")},
+			{ID: TicketsDone, Label: i18n.T("[ Mark done ]")},
+			{ID: TicketsBrowser, Label: i18n.T("[ In browser ]")},
+			{ID: TicketsClose, Label: i18n.T("[ Close ]")},
 		}
 	}
 	return []IssueButton{
-		{ID: TicketsOpen, Label: "[ Open ]"},
-		{ID: TicketsFix, Label: "[ Fix with agent ]"},
-		{ID: TicketsDone, Label: "[ Mark done ]"},
-		{ID: TicketsBrowser, Label: "[ In browser ]"},
-		{ID: TicketsClose, Label: "[ Close ]"},
+		{ID: TicketsOpen, Label: i18n.T("[ Open ]")},
+		{ID: TicketsFix, Label: i18n.T("[ Fix with agent ]")},
+		{ID: TicketsDone, Label: i18n.T("[ Mark done ]")},
+		{ID: TicketsBrowser, Label: i18n.T("[ In browser ]")},
+		{ID: TicketsClose, Label: i18n.T("[ Close ]")},
 	}
 }
 
@@ -172,9 +173,9 @@ func ticketsLinkLabel(v *TicketsView) string {
 	case !v.Connected || v.Folder == "" || v.Detail != nil:
 		return ""
 	case v.Linked:
-		return "⇄ " + v.Folder + " opens here"
+		return "⇄ " + v.Folder + i18n.T(" opens here")
 	}
-	return "[ link " + v.Folder + " here ]"
+	return i18n.T("[ link ") + v.Folder + i18n.T(" here ]")
 }
 
 // TicketsLayout is the panel's geometry on a screen of cols by rows.
@@ -194,10 +195,10 @@ func TicketsLayout(v *TicketsView, cols, rows int) TicketsGeometry {
 		return out
 	}
 	if len(v.Accounts) > 1 && v.Detail == nil {
-		g.AccountChips = chips("account", v.Accounts, v.Active)
+		g.AccountChips = chips(i18n.T("account"), v.Accounts, v.Active)
 	}
 	if len(v.Scopes) > 0 && v.Detail == nil {
-		g.ScopeChips = chips("scope  ", v.Scopes, v.Scope)
+		g.ScopeChips = chips(i18n.T("scope  "), v.Scopes, v.Scope)
 	}
 	x := box.X + 2
 	for _, name := range v.Filters {
@@ -236,7 +237,7 @@ func TicketsLayout(v *TicketsView, cols, rows int) TicketsGeometry {
 			g.Fields[i] = Rect{X: cb.X + 11, Y: cb.Y + 3 + i*2, Cols: max(cb.Cols-14, 0), Rows: 1}
 		}
 		cx := cb.X + 2
-		for _, b := range []IssueButton{{ID: TicketsSave, Label: "[ Test and save ]"}, {ID: TicketsCancel, Label: "[ Cancel ]"}} {
+		for _, b := range []IssueButton{{ID: TicketsSave, Label: i18n.T("[ Test and save ]")}, {ID: TicketsCancel, Label: i18n.T("[ Cancel ]")}} {
 			b.Rect = Rect{X: cx, Y: cb.Y + cb.Rows - 2, Cols: runewidth.StringWidth(b.Label), Rows: 1}
 			cx += b.Cols + 1
 			g.ConnectButtons = append(g.ConnectButtons, b)
@@ -337,7 +338,7 @@ func ticketBody(d *TicketDetailView, width int, theme Theme) []notesLine {
 	var b strings.Builder
 	body := strings.TrimSpace(d.Body)
 	if body == "" {
-		body = "*(no description)*"
+		body = i18n.T("*(no description)*")
 	}
 	b.WriteString(body)
 	if len(d.Comments) > 0 {
@@ -387,10 +388,10 @@ func drawTickets(dst *vt.Grid, v *TicketsView, theme Theme) {
 	}
 	switch {
 	case !v.Connected:
-		msg := []string{"No tracker is connected.", "",
-			"Connect Linear, Jira, ClickUp or the Issue Gateway with a token",
-			"from it to see your tickets here and hand them to an agent to",
-			"work on."}
+		msg := []string{i18n.T("No tracker is connected."), "",
+			i18n.T("Connect Linear, Jira, ClickUp or the Issue Gateway with a token"),
+			i18n.T("from it to see your tickets here and hand them to an agent to"),
+			i18n.T("work on.")}
 		for i, m := range msg {
 			style := theme.NotesSub
 			if i == 0 {
@@ -406,12 +407,12 @@ func drawTickets(dst *vt.Grid, v *TicketsView, theme Theme) {
 	msgY, hintY := box.Y+box.Rows-4, box.Y+box.Rows-3
 	switch {
 	case v.Input != nil:
-		x := writeString(dst, box.X+2, msgY, "comment: ", theme.NotesSub, right)
+		x := writeString(dst, box.X+2, msgY, i18n.T("comment: "), theme.NotesSub, right)
 		x = writeString(dst, x, msgY, truncateLeft(v.Input.Text, box.Cols-14), withBold(theme.Notes), right)
 		setCell(dst, x, msgY, ' ', theme.NotesButton)
-		hint := "enter sends · esc cancels"
+		hint := i18n.T("enter sends · esc cancels")
 		if v.Input.Sending {
-			hint = "sending…"
+			hint = i18n.T("sending…")
 		}
 		writeString(dst, box.X+2, hintY, hint, theme.NotesSub, right)
 	case v.Confirm:
@@ -421,22 +422,22 @@ func drawTickets(dst *vt.Grid, v *TicketsView, theme Theme) {
 		} else if v.Cursor < len(v.Tickets) {
 			key = v.Tickets[v.Cursor].Key
 		}
-		writeString(dst, box.X+2, msgY, truncate("mark "+key+" done? it moves to the tracker's finished state", box.Cols-4), withBold(theme.Notes), right)
-		writeString(dst, box.X+2, hintY, "enter or Mark done again marks it done · esc keeps it", theme.NotesSub, right)
+		writeString(dst, box.X+2, msgY, truncate(i18n.T("mark ")+key+i18n.T(" done? it moves to the tracker's finished state"), box.Cols-4), withBold(theme.Notes), right)
+		writeString(dst, box.X+2, hintY, i18n.T("enter or Mark done again marks it done · esc keeps it"), theme.NotesSub, right)
 	default:
 		msg := v.Message
 		if v.Loading {
-			msg = "asking the tracker…"
+			msg = i18n.T("asking the tracker…")
 		}
 		if msg != "" {
 			writeString(dst, box.X+2, msgY, truncate(msg, box.Cols-4), theme.NotesSub, right)
 		}
-		hint := "type to search · tab preset · ctrl+t scope · ctrl+g account · ctrl+l link folder · ↑↓ move · enter open · ctrl+x done · ctrl+f fix · esc"
+		hint := i18n.T("type to search · tab preset · ctrl+t scope · ctrl+g account · ctrl+l link folder · ↑↓ move · enter open · ctrl+x done · ctrl+f fix · esc")
 		switch {
 		case !v.Connected:
-			hint = "enter connect · esc close"
+			hint = i18n.T("enter connect · esc close")
 		case v.Detail != nil:
-			hint = "↑↓ scroll · f fix with agent · w fix in worktree · c comment · x done · o browser · esc back"
+			hint = i18n.T("↑↓ scroll · f fix with agent · w fix in worktree · c comment · x done · o browser · esc back")
 		}
 		writeString(dst, box.X+2, hintY, truncate(hint, box.Cols-4), theme.NotesSub, right)
 	}
@@ -458,20 +459,20 @@ func drawTicketList(dst *vt.Grid, v *TicketsView, g TicketsGeometry, theme Theme
 		count := fmt.Sprintf("%d", len(v.Tickets))
 		writeString(dst, right-7-runewidth.StringWidth(count), box.Y+1, count, theme.NotesSub, right)
 	}
-	drawChips(dst, box.X+2, "account", g.AccountChips, v.Accounts, v.Active, theme, right)
-	drawChips(dst, box.X+2, "scope", g.ScopeChips, v.Scopes, v.Scope, theme, right)
+	drawChips(dst, box.X+2, i18n.T("account"), g.AccountChips, v.Accounts, v.Active, theme, right)
+	drawChips(dst, box.X+2, i18n.T("scope"), g.ScopeChips, v.Scopes, v.Scope, theme, right)
 	for i, r := range g.Filters {
 		style := theme.NotesSub
 		if i == v.Filter {
 			style = theme.NotesButton
 		}
-		writeString(dst, r.X, r.Y, " "+v.Filters[i]+" ", style, right)
+		writeString(dst, r.X, r.Y, " "+i18n.In("state", v.Filters[i])+" ", style, right)
 	}
 	end := g.Search.X + g.Search.Cols
-	x := writeString(dst, g.Search.X, g.Search.Y, "search ", theme.NotesSub, end)
+	x := writeString(dst, g.Search.X, g.Search.Y, i18n.T("search "), theme.NotesSub, end)
 	if v.Query == "" {
 		setCell(dst, x, g.Search.Y, ' ', theme.NotesButton)
-		writeString(dst, x+2, g.Search.Y, "words in the title", theme.NotesSub, end)
+		writeString(dst, x+2, g.Search.Y, i18n.T("words in the title"), theme.NotesSub, end)
 	} else {
 		x = writeString(dst, x, g.Search.Y, truncateLeft(v.Query, g.Search.Cols-9), withBold(theme.Notes), end)
 		setCell(dst, x, g.Search.Y, ' ', theme.NotesButton)
@@ -484,15 +485,15 @@ func drawTicketList(dst *vt.Grid, v *TicketsView, g TicketsGeometry, theme Theme
 	cols = append(cols, cols[2]+stateW+1)
 	cols = append(cols, cols[3]+whoW+1)
 	for i, name := range []string{"ticket", "title", "state", "assignee", "last"} {
-		writeString(dst, cols[i], g.List.Y-1, name, theme.NotesSub, listEnd)
+		writeString(dst, cols[i], g.List.Y-1, i18n.In("column", name), theme.NotesSub, listEnd)
 	}
 	switch {
 	case v.Error != "":
 		writeString(dst, g.List.X, g.List.Y, truncate(v.Error, g.List.Cols), withBold(theme.Notes), listEnd)
 	case v.Loading && len(v.Tickets) == 0:
-		writeString(dst, g.List.X, g.List.Y, "asking the tracker…", theme.NotesSub, listEnd)
+		writeString(dst, g.List.X, g.List.Y, i18n.T("asking the tracker…"), theme.NotesSub, listEnd)
 	case len(v.Tickets) == 0:
-		writeString(dst, g.List.X, g.List.Y, "no tickets here", theme.NotesSub, listEnd)
+		writeString(dst, g.List.X, g.List.Y, i18n.T("no tickets here"), theme.NotesSub, listEnd)
 	}
 	top := clampTicketsScroll(v, g)
 	for line := 0; line < g.List.Rows && top+line < len(v.Tickets) && v.Error == ""; line++ {
@@ -533,7 +534,7 @@ func drawTicketDetail(dst *vt.Grid, v *TicketsView, g TicketsGeometry, theme The
 	writeString(dst, x, box.Y+2, truncate(meta, right-x-1), theme.NotesSub, right)
 	writeString(dst, box.X+2, box.Y+3, truncate(d.Title, box.Cols-4), withBold(theme.Notes), right)
 	if d.Loading {
-		writeString(dst, g.Body.X, g.Body.Y, "reading the ticket…", theme.NotesSub, g.Body.X+g.Body.Cols)
+		writeString(dst, g.Body.X, g.Body.Y, i18n.T("reading the ticket…"), theme.NotesSub, g.Body.X+g.Body.Cols)
 		return
 	}
 	drawScrolled(dst, g.Body, ticketBody(d, g.Body.Cols, theme), d.Scroll, theme)
@@ -549,7 +550,7 @@ func drawTicketsConnect(dst *vt.Grid, c *TicketsConnect, g TicketsGeometry, them
 	drawBox(dst, box, theme.NotesAccent)
 	drawCloseMark(dst, box, withBold(theme.NotesAccent))
 	right := box.X + box.Cols - 1
-	writeString(dst, box.X+2, box.Y, " connect a tracker ", withBold(theme.NotesAccent), right)
+	writeString(dst, box.X+2, box.Y, i18n.T(" connect a tracker "), withBold(theme.NotesAccent), right)
 	kind := ""
 	if c.Kind < len(c.Kinds) {
 		kind = c.Kinds[c.Kind]
@@ -560,8 +561,8 @@ func drawTicketsConnect(dst *vt.Grid, c *TicketsConnect, g TicketsGeometry, them
 		"clickup":      "a personal token: ClickUp → Settings → Apps",
 		"issuegateway": "a token from the gateway: issue.auth.com.br → Configurações",
 	}[kind]
-	writeString(dst, box.X+2, box.Y+1, truncate(help, box.Cols-4), theme.NotesSub, right)
-	writeString(dst, box.X+2, g.Fields[0].Y, "tracker", theme.NotesSub, right)
+	writeString(dst, box.X+2, box.Y+1, truncate(i18n.T(help), box.Cols-4), theme.NotesSub, right)
+	writeString(dst, box.X+2, g.Fields[0].Y, i18n.T("tracker"), theme.NotesSub, right)
 	for i, r := range g.KindChips {
 		style := theme.NotesSub
 		if i == c.Kind {
@@ -593,13 +594,13 @@ func drawTicketsConnect(dst *vt.Grid, c *TicketsConnect, g TicketsGeometry, them
 		}
 	}
 	jira := kind == "jira"
-	field(1, "site", c.URL, jira)
-	field(2, "email", c.Email, jira)
-	field(3, "token", strings.Repeat("•", min(len([]rune(c.Token)), 48)), true)
-	msg, style := "tab next field · ←→ tracker · enter test and save · esc cancel", theme.NotesSub
+	field(1, i18n.T("site"), c.URL, jira)
+	field(2, i18n.T("email"), c.Email, jira)
+	field(3, i18n.T("token"), strings.Repeat("•", min(len([]rune(c.Token)), 48)), true)
+	msg, style := i18n.T("tab next field · ←→ tracker · enter test and save · esc cancel"), theme.NotesSub
 	switch {
 	case c.Testing:
-		msg = "asking the tracker…"
+		msg = i18n.T("asking the tracker…")
 	case c.Error != "":
 		msg, style = c.Error, withBold(theme.Notes)
 	}

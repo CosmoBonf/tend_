@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/auth-com-br/tend/internal/detect"
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/notify"
 	"github.com/auth-com-br/tend/internal/proto"
 	"github.com/auth-com-br/tend/internal/ui"
@@ -97,9 +98,9 @@ func (t *tui) announceFrom(e *endpoint, ev proto.Event) {
 	t.mu.Unlock()
 	switch kind {
 	case announceBlocked:
-		t.raiseOn(machine, ui.ToastAttention, agent+" needs attention", where, ev.Pane, t.soundFor(agent, notify.SoundRequest))
+		t.raiseOn(machine, ui.ToastAttention, agent+i18n.T(" needs attention"), where, ev.Pane, t.soundFor(agent, notify.SoundRequest))
 	case announceFinished:
-		t.raiseOn(machine, ui.ToastFinished, agent+" finished", where, ev.Pane, t.soundFor(agent, notify.SoundDone))
+		t.raiseOn(machine, ui.ToastFinished, agent+i18n.T(" finished"), where, ev.Pane, t.soundFor(agent, notify.SoundDone))
 	}
 }
 
@@ -265,7 +266,7 @@ func (t *tui) deliver(machine, kind, title, body string, pane uint64, sound noti
 		// event goroutine is the one delivering pane output.
 		go func() {
 			if err := notify.System(title, body); err != nil {
-				t.setMessage("notification: "+err.Error(), true)
+				t.setMessage(i18n.T("notification: ")+err.Error(), true)
 			}
 		}()
 	}

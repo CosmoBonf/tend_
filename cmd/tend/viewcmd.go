@@ -5,11 +5,14 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"time"
 
 	"golang.org/x/term"
 
 	"github.com/auth-com-br/tend/internal/api"
+	"github.com/auth-com-br/tend/internal/config"
 	"github.com/auth-com-br/tend/internal/explorer"
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/server"
 )
 
@@ -59,6 +62,23 @@ func runView(args []string) error {
 		}
 		return server.Editor()
 	})
+	// The language, now and when the settings change: this is a process of
+	// its own, so the client's being told is not enough.
+	var seen time.Time
+	settings, _ := config.Path()
+	language := func() {
+		info, err := os.Stat(settings)
+		if err != nil || info.ModTime().Equal(seen) {
+			return
+		}
+		seen = info.ModTime()
+		// One it cannot read leaves the language as it was.
+		if cfg, err := config.LoadLenient(); err == nil {
+			i18n.Set(cfg.UI.Language)
+		}
+	}
+	language()
+	preview.OnTick(language)
 	if *code {
 		preview.AsCode(opener.NameCode)
 		preview.Emptied(opener.FocusWork)

@@ -9,6 +9,7 @@ import (
 	"unicode"
 
 	"github.com/auth-com-br/tend/internal/clipboard"
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/proto"
 	"github.com/auth-com-br/tend/internal/ui"
 )
@@ -132,14 +133,14 @@ func (t *tui) endSelection() bool {
 		Block:   sel.Block,
 	})
 	if err != nil {
-		t.setMessage("copy failed: "+err.Error(), true)
+		t.setMessage(i18n.T("copy failed: ")+err.Error(), true)
 		return true
 	}
 	if strings.TrimSpace(text) == "" {
 		// Blank is not something to put on a clipboard, and saying "copied"
 		// for it is worse than saying nothing: the user pastes and finds the
 		// last real thing they copied replaced by empty lines.
-		t.setMessage("nothing to copy there", false)
+		t.setMessage(i18n.T("nothing to copy there"), false)
 		return true
 	}
 	t.copyToClipboard(text, copiedMessage(text, sel.Block))
@@ -182,9 +183,9 @@ func (t *tui) copyToClipboard(text, what string) {
 	case errors.Is(err, clipboard.ErrNoTool):
 		// Nothing local to hand it to, so the terminal is the only hope and
 		// there is no way to know whether it took it.
-		t.setMessage(what+" · terminal?", false)
+		t.setMessage(what+i18n.T(" · terminal?"), false)
 	default:
-		t.setMessage("copy failed: "+err.Error(), true)
+		t.setMessage(i18n.T("copy failed: ")+err.Error(), true)
 	}
 }
 
@@ -197,14 +198,14 @@ func copiedMessage(text string, block bool) string {
 			lines++
 		}
 	}
-	what := itoaInt(len([]rune(text))) + " characters"
+	what := itoaInt(len([]rune(text))) + i18n.T(" characters")
 	if lines > 1 {
-		what = itoaInt(lines) + " lines"
+		what = itoaInt(lines) + i18n.T(" lines")
 	}
 	if block {
-		what += " (block)"
+		what += i18n.T(" (block)")
 	}
-	return "copied " + what
+	return i18n.T("copied ") + what
 }
 
 // paneCopied handles a pane's own program asking for text to be copied.

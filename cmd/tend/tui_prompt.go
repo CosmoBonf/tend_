@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/ui"
 	"github.com/auth-com-br/tend/internal/worktree"
 )
@@ -334,10 +335,10 @@ func (t *tui) commitPrompt() error {
 		return nil
 	case promptRemoveAccount:
 		// Only yes removes: the folder holds the account's login.
-		if group != "" && strings.EqualFold(name, "yes") {
+		if group != "" && i18n.Yes(name) {
 			t.removeAccount(group)
 		} else {
-			t.setMessage("nothing removed", false)
+			t.setMessage(i18n.T("nothing removed"), false)
 		}
 		return nil
 	case promptGroupDir:
@@ -359,33 +360,33 @@ func (t *tui) commitPrompt() error {
 func (t *tui) promptLabelLocked() string {
 	switch t.prompt {
 	case promptRenameTab:
-		return "rename tab"
+		return i18n.T("rename tab")
 	case promptRenameSpace:
-		return "rename space"
+		return i18n.T("rename space")
 	case promptRenamePane:
-		return "rename pane"
+		return i18n.T("rename pane")
 	case promptNewWorktree:
-		return "new worktree — branch"
+		return i18n.T("new worktree — branch")
 	case promptGroupSpace:
-		return "new group — name"
+		return i18n.T("new group — name")
 	case promptRenameGroup:
-		return "rename group"
+		return i18n.T("rename group")
 	case promptGroupDir:
-		return "folder for " + t.promptGroup
+		return i18n.T("folder for ") + t.promptGroup
 	case promptOpenURL:
-		return "open in browser"
+		return i18n.T("open in browser")
 	case promptSSHNewGroup:
-		return "new ssh group — name"
+		return i18n.T("new ssh group — name")
 	case promptSSHRenameGroup:
-		return "rename ssh group"
+		return i18n.T("rename ssh group")
 	case promptNewAccount:
-		return "new " + t.promptGroup + " account — name (work, company x…)"
+		return i18n.T("new ") + t.promptGroup + i18n.T(" account — name (work, company x…)")
 	case promptRenameAccount:
 		_, acc := ui.ParseAgentChoiceArg(t.promptGroup)
-		return "rename " + acc
+		return i18n.T("rename ") + acc
 	case promptRemoveAccount:
 		_, acc := ui.ParseAgentChoiceArg(t.promptGroup)
-		return "remove " + acc + " and delete its folder, its login with it? type yes"
+		return i18n.T("remove ") + acc + i18n.T(" and delete its folder, its login with it? type yes")
 	}
 	return ""
 }

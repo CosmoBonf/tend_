@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/auth-com-br/tend/internal/client"
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/machines"
 	"github.com/auth-com-br/tend/internal/notify"
 	"github.com/auth-com-br/tend/internal/proto"
@@ -635,7 +636,7 @@ func (t *tui) switchMachine(id string, workspace, pane uint64) error {
 	}
 	if e.client == nil || e.status != ui.MachineOnline {
 		t.mu.Unlock()
-		t.setMessage(e.label+" is not ready", true)
+		t.setMessage(e.label+i18n.T(" is not ready"), true)
 		return nil
 	}
 	previous := t.endpointLocked(ms.active)
@@ -662,7 +663,7 @@ func (t *tui) switchMachine(id string, workspace, pane uint64) error {
 		if !oldWatched {
 			t.Disconnected()
 		}
-		t.setMessage(e.label+" is not ready", true)
+		t.setMessage(e.label+i18n.T(" is not ready"), true)
 		return nil
 	}
 	// What the old machine was showing is kept for its rows: the snapshot is
@@ -725,6 +726,6 @@ func (t *tui) switchMachine(id string, workspace, pane uint64) error {
 			return err
 		}
 	}
-	t.setMessage("on "+e.label, false)
+	t.setMessage(i18n.T("on ")+e.label, false)
 	return nil
 }

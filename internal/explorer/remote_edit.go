@@ -8,6 +8,8 @@ import (
 	"path"
 	"path/filepath"
 	"time"
+
+	"github.com/auth-com-br/tend/internal/i18n"
 )
 
 // Editing a file of the other machine, from the panel of an ssh connection.
@@ -37,12 +39,14 @@ type edit struct {
 	// saving is a save on its way; stuck stops sending after the other
 	// machine's file changed under it, which the owner has to settle.
 	saving, stuck bool
+	// gone is the file deleted there from this panel (remote_ops.go).
+	gone bool
 }
 
 // edit opens the file under the cursor in an editor here, from a copy, and
 // sends it back each time the editor saves it.
 func (r *Remote) edit() {
-	if r.sending != nil || r.near != nil {
+	if r.choosing() || r.near != nil {
 		return
 	}
 	e, ok := r.far.selected()
@@ -50,30 +54,30 @@ func (r *Remote) edit() {
 		return
 	}
 	if e.Dir {
-		r.say("a folder: enter opens it", false)
+		r.say(i18n.T("a folder: enter opens it"), false)
 		return
 	}
 	if r.openEditor == nil {
-		r.say("nowhere to open an editor: not in a tend pane", true)
+		r.say(i18n.T("nowhere to open an editor: not in a tend pane"), true)
 		return
 	}
 	remote := path.Join(r.far.path, e.Name)
-	if ed, ok := r.edits[remote]; ok {
+	if ed, ok := r.edits[remote]; ok && !ed.gone {
 		// Open already: back to its tab, rather than a second copy that
 		// would race the first to the other machine.
 		if err := r.openEditor(ed.local); err != nil {
-			r.say(err.Error(), true)
+			r.say(i18n.Reason(err.Error()), true)
 		}
 		return
 	}
-	r.say("opening "+e.Name+"…", false)
+	r.say(i18n.T("opening ")+e.Name+"…", false)
 	r.async(func() func(*Remote) {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
 		data, err := r.fs.ReadFile(ctx, remote, editLimit)
 		return func(r *Remote) {
 			if err != nil {
-				r.say(e.Name+": "+err.Error(), true)
+				r.say(e.Name+": "+i18n.Reason(err.Error()), true)
 				return
 			}
 			r.startEdit(remote, data)
@@ -85,13 +89,13 @@ func (r *Remote) edit() {
 func (r *Remote) startEdit(remote string, data []byte) {
 	name := path.Base(remote)
 	if bytes.IndexByte(data[:min(len(data), 8192)], 0) >= 0 {
-		r.say(name+": not text — download it instead", true)
+		r.say(name+i18n.T(": not text — download it instead"), true)
 		return
 	}
 	if r.editDir == "" {
 		dir, err := os.MkdirTemp("", "tend-edit-")
 		if err != nil {
-			r.say(err.Error(), true)
+			r.say(i18n.Reason(err.Error()), true)
 			return
 		}
 		r.editDir = dir
@@ -101,17 +105,17 @@ func (r *Remote) startEdit(remote string, data []byte) {
 	// and its syntax colouring go by.
 	dir, err := os.MkdirTemp(r.editDir, "")
 	if err != nil {
-		r.say(err.Error(), true)
+		r.say(i18n.Reason(err.Error()), true)
 		return
 	}
 	local := filepath.Join(dir, name)
 	if err := os.WriteFile(local, data, 0o600); err != nil {
-		r.say(err.Error(), true)
+		r.say(i18n.Reason(err.Error()), true)
 		return
 	}
 	info, err := os.Stat(local)
 	if err != nil {
-		r.say(err.Error(), true)
+		r.say(i18n.Reason(err.Error()), true)
 		return
 	}
 	if r.edits == nil {
@@ -119,10 +123,10 @@ func (r *Remote) startEdit(remote string, data []byte) {
 	}
 	r.edits[remote] = &edit{remote: remote, local: local, was: data, seen: info.ModTime()}
 	if err := r.openEditor(local); err != nil {
-		r.say(err.Error(), true)
+		r.say(i18n.Reason(err.Error()), true)
 		return
 	}
-	r.say("editing "+name+": each save goes to "+r.name, false)
+	r.say(i18n.T("editing ")+name+i18n.T(": each save goes to ")+r.name, false)
 }
 
 // Editing reports whether a file is open in an editor, which RunRemote
@@ -150,6 +154,12 @@ func (r *Remote) checkEdits() bool {
 			continue
 		}
 		ed.seen = info.ModTime()
+		if ed.gone {
+			// Its editor is still open, and what is typed goes nowhere.
+			r.say(path.Base(ed.remote)+i18n.T(" was deleted on ")+r.name+i18n.T(", not saved — your text is in ")+ed.local, true)
+			started = true
+			continue
+		}
 		if bytes.Equal(data, ed.was) {
 			continue
 		}
@@ -164,17 +174,18 @@ func (r *Remote) checkEdits() bool {
 func (r *Remote) save(ed *edit, data []byte) {
 	ed.saving = true
 	name := path.Base(ed.remote)
-	was := ed.was
+	// The path as it is now: the file may be moved while this is on its way.
+	was, remote := ed.was, ed.remote
 	r.startTransferThen(true, name, func(ctx context.Context, p Progress) (string, error) {
-		err := r.fs.WriteFile(ctx, ed.remote, data, was)
+		err := r.fs.WriteFile(ctx, remote, data, was)
 		if err == nil && p != nil {
 			p(int64(len(data)), int64(len(data)))
 		}
 		return "", err
 	}, func(r *Remote, tr *transfer, _ string) {
 		ed.was = data
-		tr.note = "saved"
-		r.say("saved "+name+" on "+r.name, false)
+		tr.note = i18n.T("saved")
+		r.say(i18n.T("saved ")+name+i18n.T(" on ")+r.name, false)
 	}, func(r *Remote, tr *transfer) { r.saveEnded(ed, tr) })
 }
 
@@ -189,7 +200,7 @@ func (r *Remote) saveEnded(ed *edit, tr *transfer) {
 	case !tr.failed:
 	case errors.Is(tr.err, ErrChangedThere):
 		ed.stuck = true
-		r.say(path.Base(ed.remote)+" changed on "+r.name+" since it was opened, not saved — your text is in "+ed.local, true)
+		r.say(path.Base(ed.remote)+i18n.T(" changed on ")+r.name+i18n.T(" since it was opened, not saved — your text is in ")+ed.local, true)
 	default:
 		ed.seen = time.Time{}
 	}

@@ -14,6 +14,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/auth-com-br/tend/internal/i18n"
 )
 
 // SSH is the other machine of an ssh connection, as the remote browser
@@ -199,7 +201,7 @@ func (s *SSH) Fetch(ctx context.Context, remote string, dir bool, dest string, p
 		} else {
 			err = saveStream(counted, part)
 			if err == nil && counted.done != total {
-				err = fmt.Errorf("came short: %d of %d bytes", counted.done, total)
+				err = fmt.Errorf(i18n.T("came short: %d of %d bytes"), counted.done, total)
 			}
 		}
 	}
@@ -240,10 +242,10 @@ func (s *SSH) ReadFile(ctx context.Context, remote string, limit int64) ([]byte,
 	line, data, ok := bytes.Cut(out, []byte{'\n'})
 	n, perr := strconv.Atoi(strings.TrimSpace(string(line)))
 	if !ok || perr != nil {
-		return nil, errors.New("the other machine sent something that is not the file")
+		return nil, errors.New(i18n.T("the other machine sent something that is not the file"))
 	}
 	if len(data) != n {
-		return nil, fmt.Errorf("came short: %d of %d bytes", len(data), n)
+		return nil, fmt.Errorf(i18n.T("came short: %d of %d bytes"), len(data), n)
 	}
 	return data, nil
 }
@@ -504,7 +506,7 @@ func untar(r io.Reader, into, name string) error {
 		}
 		rel = strings.TrimPrefix(rel, name+"/")
 		if path.IsAbs(rel) || rel == ".." || strings.HasPrefix(rel, "../") {
-			return fmt.Errorf("refused %q: it is outside the folder", h.Name)
+			return fmt.Errorf(i18n.T("refused %q: it is outside the folder"), h.Name)
 		}
 		to := filepath.Join(into, filepath.FromSlash(rel))
 		switch h.Typeflag {

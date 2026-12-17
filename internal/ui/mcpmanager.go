@@ -3,6 +3,7 @@ package ui
 import (
 	"github.com/mattn/go-runewidth"
 
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/vt"
 )
 
@@ -126,11 +127,11 @@ func MCPManagerLayout(v *MCPManagerView, cols, rows int) MCPManagerGeometry {
 		at += r.Cols + 2
 		return r
 	}
-	g.Add = button("[ Add ]")
-	g.TestAll = button("[ Test all ]")
-	g.Refresh = button("[ Refresh ]")
-	g.Help = button("[ Help ]")
-	g.Close = Rect{X: box.X + box.Cols - 2 - runewidth.StringWidth("[ Close ]"), Y: bottom, Cols: runewidth.StringWidth("[ Close ]"), Rows: 1}
+	g.Add = button(i18n.T("[ Add ]"))
+	g.TestAll = button(i18n.T("[ Test all ]"))
+	g.Refresh = button(i18n.T("[ Refresh ]"))
+	g.Help = button(i18n.T("[ Help ]"))
+	g.Close = Rect{X: box.X + box.Cols - 2 - runewidth.StringWidth(i18n.T("[ Close ]")), Y: bottom, Cols: runewidth.StringWidth(i18n.T("[ Close ]")), Rows: 1}
 	return g
 }
 
@@ -201,13 +202,13 @@ func drawMCPManager(dst *vt.Grid, v *MCPManagerView, theme Theme) {
 	}
 	right := box.X + box.Cols - 1
 	end := g.List.X + g.List.Cols
-	title := "MCP SERVERS"
-	writeString(dst, box.X+(box.Cols-len(title))/2, box.Y+1, title, withBold(theme.NotesAccent), right)
+	title := i18n.T("MCP SERVERS")
+	writeString(dst, box.X+(box.Cols-runewidth.StringWidth(title))/2, box.Y+1, title, withBold(theme.NotesAccent), right)
 	if v.Detail == nil {
 		// What the marks mean, always in view: the grid is read by
 		// somebody who has not learnt it yet as often as by somebody who
 		// has.
-		writeString(dst, g.List.X, box.Y+2, truncate(MCPLegend, g.List.Cols), theme.NotesSub, end)
+		writeString(dst, g.List.X, box.Y+2, truncate(i18n.T(MCPLegend), g.List.Cols), theme.NotesSub, end)
 	}
 
 	if v.Detail != nil {
@@ -219,16 +220,16 @@ func drawMCPManager(dst *vt.Grid, v *MCPManagerView, theme Theme) {
 		}
 	} else {
 		head := box.Y + 3
-		writeString(dst, g.List.X, head, "SERVER", theme.NotesSub, end)
+		writeString(dst, g.List.X, head, i18n.T("SERVER"), theme.NotesSub, end)
 		for i, name := range v.Agents {
 			writeString(dst, g.ColX[i], head, truncate(name, g.ColW-1), theme.NotesSub, end)
 		}
-		writeString(dst, g.TransportX, head, "VIA", theme.NotesSub, end)
-		writeString(dst, g.TestX, head, "TEST", theme.NotesSub, end)
+		writeString(dst, g.TransportX, head, i18n.T("VIA"), theme.NotesSub, end)
+		writeString(dst, g.TestX, head, i18n.T("TEST"), theme.NotesSub, end)
 		if v.Loading {
-			writeString(dst, g.List.X, g.List.Y, "reading the agents' settings…", theme.NotesSub, end)
+			writeString(dst, g.List.X, g.List.Y, i18n.T("reading the agents' settings…"), theme.NotesSub, end)
 		} else if len(v.Rows) == 0 {
-			writeString(dst, g.List.X, g.List.Y, "no MCP servers in any agent yet — a adds one", theme.NotesSub, end)
+			writeString(dst, g.List.X, g.List.Y, i18n.T("no MCP servers in any agent yet — a adds one"), theme.NotesSub, end)
 		}
 		top := mcpTop(v, g)
 		for line := 0; line < g.List.Rows && top+line < len(v.Rows); line++ {
@@ -285,12 +286,12 @@ func drawMCPManager(dst *vt.Grid, v *MCPManagerView, theme Theme) {
 	hintY := box.Y + box.Rows - 3
 	switch {
 	case v.Adding:
-		line := "add: " + v.AddText + "█"
+		line := i18n.T("add: ") + v.AddText + "█"
 		writeString(dst, box.X+2, msgY, truncateLeft(line, box.Cols-4), withBold(theme.Notes), right)
-		writeString(dst, box.X+2, hintY, truncate("name https://host/mcp · name sse https://… · name KEY=v -H 'K: v' -- command args · enter · esc", box.Cols-4), theme.NotesSub, right)
+		writeString(dst, box.X+2, hintY, truncate(i18n.T("name https://host/mcp · name sse https://… · name KEY=v -H 'K: v' -- command args · enter · esc"), box.Cols-4), theme.NotesSub, right)
 	case v.Confirm != "":
 		writeString(dst, box.X+2, msgY, truncate(v.Confirm, box.Cols-4), withBold(theme.Notes), right)
-		writeString(dst, box.X+2, hintY, "enter yes · esc no", theme.NotesSub, right)
+		writeString(dst, box.X+2, hintY, i18n.T("enter yes · esc no"), theme.NotesSub, right)
 	default:
 		if v.Message != "" {
 			style := theme.NotesSub
@@ -299,16 +300,16 @@ func drawMCPManager(dst *vt.Grid, v *MCPManagerView, theme Theme) {
 			}
 			writeString(dst, box.X+2, msgY, truncate(v.Message, box.Cols-4), style, right)
 		}
-		hint := "space on/off · t test · a add · d remove · m or right-click: menu · ? help · esc close"
+		hint := i18n.T("space on/off · t test · a add · d remove · m or right-click: menu · ? help · esc close")
 		if v.Detail != nil {
-			hint = "esc back"
+			hint = i18n.T("esc back")
 		}
 		writeString(dst, box.X+2, hintY, truncate(hint, box.Cols-4), theme.NotesSub, right)
 	}
 	for _, b := range []struct {
 		r     Rect
 		label string
-	}{{g.Add, "[ Add ]"}, {g.TestAll, "[ Test all ]"}, {g.Refresh, "[ Refresh ]"}, {g.Help, "[ Help ]"}, {g.Close, "[ Close ]"}} {
+	}{{g.Add, i18n.T("[ Add ]")}, {g.TestAll, i18n.T("[ Test all ]")}, {g.Refresh, i18n.T("[ Refresh ]")}, {g.Help, i18n.T("[ Help ]")}, {g.Close, i18n.T("[ Close ]")}} {
 		writeString(dst, b.r.X, b.r.Y, b.label, theme.NotesAccent, right)
 	}
 }

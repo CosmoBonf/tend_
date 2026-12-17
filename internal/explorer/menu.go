@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/vt"
 )
 
@@ -30,6 +31,8 @@ const (
 	actCopyRelative
 	actRename
 	actDelete
+	// actMove is tend's own: herdr-sidebar's menu renames and does not move.
+	actMove
 	actReveal
 	actChangeFolder
 	actFileHistory
@@ -53,30 +56,31 @@ type menuItem struct {
 // the folder actions. Stage is offered only inside a repository, so the
 // menu never offers what can only fail.
 func menuEntries(target *Node, inRepo bool) []menuItem {
-	items := []menuItem{{actNewFile, "New file…"}, {actNewFolder, "New folder…"}}
+	items := []menuItem{{actNewFile, i18n.T("New file…")}, {actNewFolder, i18n.T("New folder…")}}
 	if target != nil && !target.Dir {
-		items = append(items, menuItem{actOpenExternal, "Open with default app"})
+		items = append(items, menuItem{actOpenExternal, i18n.T("Open with default app")})
 	}
 	if target != nil && inRepo {
-		items = append(items, menuItem{actStage, "Stage changes"})
+		items = append(items, menuItem{actStage, i18n.T("Stage changes")})
 		if !target.Dir {
-			items = append(items, menuItem{actFileHistory, "File history"})
+			items = append(items, menuItem{actFileHistory, i18n.T("File history")})
 		}
 	}
 	if target != nil {
 		items = append(items,
-			menuItem{actCopyPath, "Copy path"},
-			menuItem{actCopyRelative, "Copy relative path"},
-			menuItem{actRename, "Rename…"},
-			menuItem{actDelete, "Delete"},
+			menuItem{actCopyPath, i18n.T("Copy path")},
+			menuItem{actCopyRelative, i18n.T("Copy relative path")},
+			menuItem{actRename, i18n.T("Rename…")},
+			menuItem{actMove, i18n.T("Move to…")},
+			menuItem{actDelete, i18n.T("Delete")},
 			// tend's own, after herdr-sidebar's: the entry into the context
 			// buffer, for the context panel to hand an agent.
-			menuItem{actAddContext, "Add to context"},
+			menuItem{actAddContext, i18n.T("Add to context")},
 		)
 	}
 	return append(items,
-		menuItem{actReveal, "Reveal in file manager"},
-		menuItem{actChangeFolder, "Change folder…"},
+		menuItem{actReveal, i18n.T("Reveal in file manager")},
+		menuItem{actChangeFolder, i18n.T("Change folder…")},
 	)
 }
 
@@ -150,7 +154,7 @@ func (m *Model) drawMenu(g *vt.Grid) {
 		}
 		put(g, 2, y, truncate(item.label, m.cols-3), style, m.cols)
 	}
-	put(g, 1, m.rows-1, truncate("enter choose  esc", m.cols-2), styleDim, m.cols)
+	put(g, 1, m.rows-1, truncate(i18n.T("enter choose  esc"), m.cols-2), styleDim, m.cols)
 }
 
 // dirFor is the directory a new entry goes in: the folder itself, or the
@@ -185,16 +189,8 @@ func (m *Model) promptKey(k Key) {
 	case "enter":
 		m.mode = modeList
 		p.done(m, p.text)
-	case "backspace":
-		p.text = dropLastRune(p.text)
-	case "ctrl+u":
-		p.text = ""
-	case "ctrl+w":
-		p.text = dropLastWord(p.text)
 	default:
-		if k.Rune != 0 {
-			p.text += string(k.Rune)
-		}
+		p.text = editLine(p.text, k)
 	}
 }
 
@@ -211,20 +207,20 @@ func (m *Model) runMenu(action menuAction, target *Node) {
 	switch action {
 	case actNewFile, actNewFolder:
 		dir := m.dirFor(target)
-		label := "new file in " + m.relToRootOrDot(dir)
+		label := i18n.T("new file in ") + m.relToRootOrDot(dir)
 		if action == actNewFolder {
-			label = "new folder in " + m.relToRootOrDot(dir)
+			label = i18n.T("new folder in ") + m.relToRootOrDot(dir)
 		}
 		folder := action == actNewFolder
 		m.ask(label, "", func(m *Model, input string) {
 			name, ok := validName(input)
 			if !ok {
-				m.say("a name, not a path", true)
+				m.say(i18n.T("a name, not a path"), true)
 				return
 			}
 			path := filepath.Join(dir, name)
 			if _, err := os.Lstat(path); err == nil {
-				m.say(name+" already exists", true)
+				m.say(name+i18n.T(" already exists"), true)
 				return
 			}
 			var err error
@@ -239,7 +235,7 @@ func (m *Model) runMenu(action menuAction, target *Node) {
 			}
 			m.Refresh()
 			m.reveal(filepath.ToSlash(m.relToRoot(path)))
-			m.say("made "+name, false)
+			m.say(i18n.T("made ")+name, false)
 		})
 	case actOpenExternal:
 		m.fail(openWithSystem(m.tree.Path(target)))
@@ -267,7 +263,7 @@ func (m *Model) runMenu(action menuAction, target *Node) {
 	case actInstrShare:
 		said, err := share(m.tree.Root)
 		if err != nil {
-			m.say(err.Error(), true)
+			m.say(i18n.Reason(err.Error()), true)
 			return
 		}
 		m.Refresh()
@@ -277,27 +273,27 @@ func (m *Model) runMenu(action menuAction, target *Node) {
 	case actAddContext:
 		adder, ok := m.opener.(ContextAdder)
 		if !ok {
-			m.say("not in a tend session: no context to add to", true)
+			m.say(i18n.T("not in a tend session: no context to add to"), true)
 			return
 		}
 		if err := adder.AddContext("file", m.tree.Path(target)); err != nil {
-			m.say("context: "+err.Error(), true)
+			m.say(i18n.T("context: ")+i18n.Reason(err.Error()), true)
 			return
 		}
-		m.say("added "+target.Rel+" to the context (prefix+C)", false)
+		m.say(i18n.T("added ")+target.Rel+i18n.T(" to the context (prefix+C)"), false)
 	case actCopyPath, actCopyRelative:
 		path := m.tree.Path(target)
 		if action == actCopyRelative {
 			path = target.Rel
 		}
 		m.copyText(path)
-		m.say("copied "+path, false)
+		m.say(i18n.T("copied ")+path, false)
 	case actRename:
 		old := m.tree.Path(target)
-		m.ask("rename "+target.Name+" to", target.Name, func(m *Model, input string) {
+		m.ask(i18n.T("rename ")+target.Name+i18n.T(" to"), target.Name, func(m *Model, input string) {
 			name, ok := validName(input)
 			if !ok {
-				m.say("a name, not a path", true)
+				m.say(i18n.T("a name, not a path"), true)
 				return
 			}
 			if name == filepath.Base(old) {
@@ -305,7 +301,7 @@ func (m *Model) runMenu(action menuAction, target *Node) {
 			}
 			path := filepath.Join(filepath.Dir(old), name)
 			if _, err := os.Lstat(path); err == nil {
-				m.say(name+" already exists", true)
+				m.say(name+i18n.T(" already exists"), true)
 				return
 			}
 			if err := os.Rename(old, path); err != nil {
@@ -314,36 +310,14 @@ func (m *Model) runMenu(action menuAction, target *Node) {
 			}
 			m.Refresh()
 			m.reveal(filepath.ToSlash(m.relToRoot(path)))
-			m.say("renamed to "+name, false)
+			m.say(i18n.T("renamed to ")+name, false)
 		})
 	case actDelete:
-		what := target.Name
-		if target.Dir {
-			what += " and everything in it"
-		}
-		path, isDir := m.tree.Path(target), target.Dir
-		// Typed, not a key pressed twice: deleting a folder takes everything
-		// under it, and a folder is not in git's keeping to bring back.
-		m.ask("delete "+what+"? type yes", "", func(m *Model, input string) {
-			if strings.TrimSpace(strings.ToLower(input)) != "yes" {
-				m.say("not deleted", false)
-				return
-			}
-			var err error
-			if isDir {
-				err = os.RemoveAll(path)
-			} else {
-				err = os.Remove(path)
-			}
-			if err != nil {
-				m.fail(err)
-				return
-			}
-			m.Refresh()
-			m.say("deleted "+filepath.Base(path), false)
-		})
+		m.askDelete(target)
+	case actMove:
+		m.startMove(target)
 	case actChangeFolder:
-		m.ask("show folder", m.tree.Root, func(m *Model, input string) {
+		m.ask(i18n.T("show folder"), m.tree.Root, func(m *Model, input string) {
 			dir := strings.TrimSpace(input)
 			if strings.HasPrefix(dir, "~/") {
 				if home, err := os.UserHomeDir(); err == nil {
@@ -354,7 +328,7 @@ func (m *Model) runMenu(action menuAction, target *Node) {
 				dir = filepath.Join(m.tree.Root, dir)
 			}
 			if info, err := os.Stat(dir); err != nil || !info.IsDir() {
-				m.say(dir+" is not a folder", true)
+				m.say(dir+i18n.T(" is not a folder"), true)
 				return
 			}
 			m.Reroot(dir)
@@ -381,7 +355,7 @@ func (m *Model) stagePath(target *Node) {
 		m.fail(err)
 		return
 	}
-	m.say("staged "+target.Rel, false)
+	m.say(i18n.T("staged ")+target.Rel, false)
 	m.Refresh()
 }
 
@@ -394,10 +368,10 @@ func openWithSystem(path string) error {
 		program = "open"
 	}
 	if _, err := exec.LookPath(program); err != nil {
-		return errors.New("no " + program + " on this machine")
+		return errors.New(i18n.T("no ") + program + i18n.T(" on this machine"))
 	}
 	if os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == "" && runtime.GOOS != "darwin" {
-		return errors.New("no desktop on this machine to open it on")
+		return errors.New(i18n.T("no desktop on this machine to open it on"))
 	}
 	cmd := exec.Command(program, path)
 	if err := cmd.Start(); err != nil {

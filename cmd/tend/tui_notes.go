@@ -3,6 +3,7 @@ package main
 import (
 	"strings"
 
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/notify"
 	"github.com/auth-com-br/tend/internal/proto"
 	"github.com/auth-com-br/tend/internal/ui"
@@ -34,7 +35,7 @@ func (t *tui) notesAvailableLocked() bool {
 // release; after that the status bar and the menu keep saying so.
 func (t *tui) updateAnnounced(ev proto.Event) {
 	version := "v" + strings.TrimPrefix(ev.Title, "v")
-	t.raise(ui.ToastCustom, version+" available", ev.Body, 0, notify.SoundNone)
+	t.raise(ui.ToastCustom, version+i18n.T(" available"), ev.Body, 0, notify.SoundNone)
 	t.askResync()
 }
 
@@ -74,7 +75,7 @@ func (t *tui) closeReleaseNotes() {
 	}
 	go func() {
 		if err := t.client.DismissReleaseNotes(v.Version); err != nil {
-			t.setMessage("failed to update release notes status: "+err.Error(), true)
+			t.setMessage(i18n.T("failed to update release notes status: ")+err.Error(), true)
 		}
 	}()
 }
@@ -170,7 +171,7 @@ func (t *tui) updateNow() error {
 		Title:   "update",
 	})
 	if err != nil {
-		t.setMessage("could not start the update: "+err.Error(), true)
+		t.setMessage(i18n.T("could not start the update: ")+err.Error(), true)
 		return nil
 	}
 	t.mu.Lock()

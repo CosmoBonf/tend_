@@ -5,6 +5,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/ui"
 )
 
@@ -53,7 +54,7 @@ func (t *tui) openFolderPick(group string) {
 		}
 	}
 	t.folderPick = &folderPickState{
-		popup: ui.FolderPick{Title: "folder for " + group, Path: start},
+		popup: ui.FolderPick{Title: i18n.T("folder for ") + group, Path: start},
 		group: group,
 	}
 	t.dirty = true
@@ -131,7 +132,7 @@ func (t *tui) chooseFolderRow(row int) {
 			return
 		}
 		t.closeFolderPick()
-		t.setMessage(group+": new spaces start in "+tildeHome(path), false)
+		t.setMessage(group+i18n.T(": new spaces start in ")+tildeHome(path), false)
 		if err := t.refresh(); err != nil {
 			t.setMessage(err.Error(), true)
 		}
@@ -142,9 +143,9 @@ func (t *tui) chooseFolderRow(row int) {
 func refusalText(err error) string {
 	msg := err.Error()
 	if i := strings.Index(msg, ": "); i > 0 && !strings.Contains(msg[:i], " ") {
-		return msg[i+2:]
+		msg = msg[i+2:]
 	}
-	return msg
+	return i18n.Reason(msg)
 }
 
 // moveFolderPickLocked moves the cursor among the rows.

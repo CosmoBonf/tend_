@@ -3,6 +3,7 @@ package ui
 import (
 	"github.com/mattn/go-runewidth"
 
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/vt"
 )
 
@@ -72,9 +73,9 @@ func AboutLayout(v *AboutView, cols, rows int) AboutGeometry {
 	g.Sponsor = Rect{X: vx, Y: box.Y + 12, Cols: runewidth.StringWidth(SponsorURL), Rows: 1}
 	buttons := []IssueButton{}
 	if v.Notes {
-		buttons = append(buttons, IssueButton{ID: AboutNotes, Label: "[ What's new ]"})
+		buttons = append(buttons, IssueButton{ID: AboutNotes, Label: i18n.T("[ What's new ]")})
 	}
-	buttons = append(buttons, IssueButton{ID: AboutSite, Label: "[ Open site ]"}, IssueButton{ID: AboutClose, Label: "[ Close ]"})
+	buttons = append(buttons, IssueButton{ID: AboutSite, Label: i18n.T("[ Open site ]")}, IssueButton{ID: AboutClose, Label: i18n.T("[ Close ]")})
 	bx, bottom := box.X+3, box.Y+box.Rows-2
 	for _, b := range buttons {
 		b.Rect = Rect{X: bx, Y: bottom, Cols: runewidth.StringWidth(b.Label), Rows: 1}
@@ -122,16 +123,16 @@ func drawAbout(dst *vt.Grid, v *AboutView, theme Theme) {
 	}
 	right := box.X + box.Cols - 1
 	// Its name on the top edge, as a menu's is.
-	writeString(dst, box.X+2, box.Y, " about ", withBold(theme.NotesAccent), right)
+	writeString(dst, box.X+2, box.Y, i18n.T(" about "), withBold(theme.NotesAccent), right)
 	x0 := box.X + 3
 	writeString(dst, x0, box.Y+2, "tend", withBold(theme.NotesAccent), right)
-	writeString(dst, x0, box.Y+3, "a terminal runtime for coding agents", theme.NotesSub, right)
+	writeString(dst, x0, box.Y+3, i18n.T("a terminal runtime for coding agents"), theme.NotesSub, right)
 
 	row := func(y int, label, value string, style vt.Style) {
 		writeString(dst, x0, y, label, theme.NotesSub, right)
 		writeString(dst, x0+aboutLabelX, y, truncate(value, box.Cols-aboutLabelX-6), style, right)
 	}
-	row(box.Y+5, "version", v.Version, withBold(theme.Notes))
+	row(box.Y+5, i18n.T("version"), v.Version, withBold(theme.Notes))
 	server := v.Server
 	style := theme.Notes
 	if v.Stale {
@@ -139,13 +140,13 @@ func drawAbout(dst *vt.Grid, v *AboutView, theme Theme) {
 		style = withBold(theme.NotesAccent)
 	}
 	if server != "" {
-		row(box.Y+6, "server", server, style)
+		row(box.Y+6, i18n.T("server"), server, style)
 	}
-	row(box.Y+7, "made by", "Auth Tecnologia Ltda · Akira Sousa", theme.Notes)
-	row(box.Y+9, "site", SiteURL, theme.NotesAccent)
-	row(box.Y+10, "source", SourceURL, theme.NotesAccent)
-	row(box.Y+11, "license", "Apache-2.0 · see NOTICE", theme.Notes)
-	row(box.Y+12, "sponsor", SponsorURL, theme.NotesAccent)
+	row(box.Y+7, i18n.T("made by"), "Auth Tecnologia Ltda · Akira Sousa", theme.Notes)
+	row(box.Y+9, i18n.T("site"), SiteURL, theme.NotesAccent)
+	row(box.Y+10, i18n.T("source"), SourceURL, theme.NotesAccent)
+	row(box.Y+11, i18n.T("license"), i18n.T("Apache-2.0 · see NOTICE"), theme.Notes)
+	row(box.Y+12, i18n.T("sponsor"), SponsorURL, theme.NotesAccent)
 
 	if v.Message != "" {
 		writeString(dst, x0, box.Y+box.Rows-4, truncate(v.Message, box.Cols-6), theme.NotesSub, right)

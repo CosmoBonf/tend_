@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/proto"
 	"github.com/auth-com-br/tend/internal/sshconn"
 )
@@ -300,7 +301,7 @@ func (t *tui) ensureFiles() {
 		}
 		t.mu.Unlock()
 		if err != nil {
-			t.setMessage("files panel: "+err.Error(), true)
+			t.setMessage(i18n.T("files panel: ")+err.Error(), true)
 			return
 		}
 		if err := t.refresh(); err != nil {

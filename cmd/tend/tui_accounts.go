@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/auth-com-br/tend/internal/config"
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/integration"
 	"github.com/auth-com-br/tend/internal/ui"
 )
@@ -115,7 +116,7 @@ func (t *tui) accountsLabelLocked(cfg config.Config) string {
 		}
 		name := ag.Default
 		if name == "" {
-			name = "own login"
+			name = i18n.T("own login")
 		}
 		parts = append(parts, ag.ID+" "+name)
 	}
@@ -193,7 +194,7 @@ func accountOrgs(cfg config.Config, ag ui.AgentAccounts) map[string]string {
 func claudeOrg(path string) string {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return "not logged in"
+		return i18n.T("not logged in")
 	}
 	var v struct {
 		OAuth *struct {
@@ -201,10 +202,10 @@ func claudeOrg(path string) string {
 		} `json:"oauthAccount"`
 	}
 	if json.Unmarshal(data, &v) != nil || v.OAuth == nil || v.OAuth.Org == "" {
-		return "not logged in"
+		return i18n.T("not logged in")
 	}
 	if strings.HasSuffix(v.OAuth.Org, "'s Organization") {
-		return "personal"
+		return i18n.T("personal")
 	}
 	return v.OAuth.Org
 }
@@ -218,7 +219,7 @@ func (t *tui) renameAccount(arg, to string) {
 		return
 	}
 	t.reloadAccounts()
-	t.setMessage(from+" is now "+to+" (spaces already open keep the old name)", false)
+	t.setMessage(from+i18n.T(" is now ")+to+i18n.T(" (spaces already open keep the old name)"), false)
 }
 
 // removeAccount takes an account out of the settings and deletes its
@@ -239,15 +240,15 @@ func (t *tui) removeAccount(arg string) {
 		return
 	}
 	t.reloadAccounts()
-	said := name + " removed"
+	said := name + i18n.T(" removed")
 	if safeAccountDir(agent, dir) {
 		if err := os.RemoveAll(dir); err != nil {
-			said += "; its folder could not be deleted: " + err.Error()
+			said += i18n.T("; its folder could not be deleted: ") + err.Error()
 		} else {
-			said += ", and its folder " + tildeHome(dir)
+			said += i18n.T(", and its folder ") + tildeHome(dir)
 		}
 	} else if dir != "" {
-		said += "; its folder " + tildeHome(dir) + " was left, not being one tend made"
+		said += i18n.T("; its folder ") + tildeHome(dir) + i18n.T(" was left, not being one tend made")
 	}
 	t.setMessage(said, false)
 }
@@ -289,17 +290,17 @@ func (t *tui) reloadAccounts() {
 func (t *tui) switchGitHub(login string) {
 	gh, err := exec.LookPath("gh")
 	if err != nil {
-		t.setMessage("GitHub needs the GitHub CLI: https://cli.github.com", true)
+		t.setMessage(i18n.T("GitHub needs the GitHub CLI: https://cli.github.com"), true)
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	out, err := exec.CommandContext(ctx, gh, "auth", "switch", "--hostname", "github.com", "--user", login).CombinedOutput()
 	if err != nil {
-		t.setMessage("GitHub: "+strings.TrimSpace(strings.SplitN(string(out), "\n", 2)[0]), true)
+		t.setMessage(i18n.T("GitHub: ")+strings.TrimSpace(strings.SplitN(string(out), "\n", 2)[0]), true)
 		return
 	}
-	t.setMessage("GitHub: now "+login, false)
+	t.setMessage(i18n.T("GitHub: now ")+login, false)
 	t.refreshGitHubAccounts(true)
 }
 
@@ -322,9 +323,9 @@ func (t *tui) setDefaultAccount(agent, name string) {
 	}
 	shown := name
 	if shown == "" {
-		shown = "its own login"
+		shown = i18n.T("its own login")
 	}
-	t.setMessage(agent+" starts on "+shown+": new agents and new terminals (running ones stay as they are)", false)
+	t.setMessage(agent+i18n.T(" starts on ")+shown+i18n.T(": new agents and new terminals (running ones stay as they are)"), false)
 	t.mu.Lock()
 	t.config.DefaultAccounts = cfg.DefaultAccounts
 	t.config.Accounts = cfg.Accounts

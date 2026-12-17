@@ -5,6 +5,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+
+	"github.com/auth-com-br/tend/internal/i18n"
 )
 
 // Agents read their instructions from files at three levels (docs/MEMORY.md,
@@ -87,7 +89,7 @@ func share(dir string) (string, error) {
 		if err := os.WriteFile(claude, []byte(linkLine+"\n"), 0o644); err != nil {
 			return "", err
 		}
-		return "CLAUDE.md now reads AGENTS.md: one file for every agent", nil
+		return i18n.T("CLAUDE.md now reads AGENTS.md: one file for every agent"), nil
 	case shareMoveThenLink:
 		if err := os.Rename(claude, agents); err != nil {
 			return "", err
@@ -95,11 +97,11 @@ func share(dir string) (string, error) {
 		if err := os.WriteFile(claude, []byte(linkLine+"\n"), 0o644); err != nil {
 			return "", err
 		}
-		return "CLAUDE.md is AGENTS.md now, and CLAUDE.md reads it: one file for every agent", nil
+		return i18n.T("CLAUDE.md is AGENTS.md now, and CLAUDE.md reads it: one file for every agent"), nil
 	case shareBoth:
-		return "", errors.New("AGENTS.md and CLAUDE.md say different things: merge them into AGENTS.md, then share")
+		return "", errors.New(i18n.T("AGENTS.md and CLAUDE.md say different things: merge them into AGENTS.md, then share"))
 	}
-	return "already one file for every agent", nil
+	return i18n.T("already one file for every agent"), nil
 }
 
 // openInstructions opens an instructions file in the editor, making it —
@@ -123,14 +125,14 @@ func (m *Model) openInstructions(path string) {
 // file, the project's, the folder's when it is not the project, and
 // sharing the project's between agents when there is something to do.
 func (m *Model) instructionItems(target *Node) []menuItem {
-	items := []menuItem{{actInstrGlobal, "Agent instructions: global"}, {actInstrProject, "Agent instructions: project"}}
+	items := []menuItem{{actInstrGlobal, i18n.T("Agent instructions: global")}, {actInstrProject, i18n.T("Agent instructions: project")}}
 	if target != nil {
 		if dir := m.dirFor(target); dir != m.tree.Root {
-			items = append(items, menuItem{actInstrHere, "Agent instructions: this folder"})
+			items = append(items, menuItem{actInstrHere, i18n.T("Agent instructions: this folder")})
 		}
 	}
 	if step := shareStepIn(m.tree.Root); step == shareMakeLink || step == shareMoveThenLink || step == shareBoth {
-		items = append(items, menuItem{actInstrShare, "Share instructions with every agent"})
+		items = append(items, menuItem{actInstrShare, i18n.T("Share instructions with every agent")})
 	}
 	return items
 }

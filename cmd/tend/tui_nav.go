@@ -2,11 +2,13 @@ package main
 
 import (
 	"fmt"
+	"github.com/mattn/go-runewidth"
 	"slices"
 	"sort"
 	"time"
 
 	"github.com/auth-com-br/tend/internal/agentview"
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/proto"
 	"github.com/auth-com-br/tend/internal/ui"
 )
@@ -457,21 +459,21 @@ func (t *tui) spacesSectionLocked() ui.SidebarSection {
 		return t.sshSectionLocked()
 	}
 	rows := []ui.SidebarRow{t.spacesHeadingLocked()}
-	newLabel := "new"
+	newLabel := i18n.T("new")
 	if t.multiMachineLocked() {
 		// herdr's: the list is of machines, and a new space goes on the
 		// one being shown, which the button says.
-		rows[0].Label = "machines"
+		rows[0].Label = i18n.T("machines")
 		rows = append(rows, t.machineRowsLocked()...)
-		newLabel = "new · " + t.activeLabelLocked()
+		newLabel = i18n.T("new · ") + t.activeLabelLocked()
 	} else {
 		rows = append(rows, t.spaceRowsLocked()...)
 	}
 	// herdr's launcher reads "● menu" while an update is ready, so the menu
 	// that says so is found.
-	menu := "menu"
+	menu := i18n.T("menu")
 	if t.updateReadyLocked() != "" {
-		menu = "● menu"
+		menu = i18n.T("● menu")
 	}
 	return ui.SidebarSection{
 		Rows: rows,
@@ -493,7 +495,7 @@ func (t *tui) spacesSectionLocked() ui.SidebarSection {
 // its right: the company shown, and "!" before it when an agent in a space
 // the list hides is waiting, so choosing a company never silences one.
 func (t *tui) spacesHeadingLocked() ui.SidebarRow {
-	row := ui.SidebarRow{Kind: ui.SidebarHeading, Label: "spaces"}
+	row := ui.SidebarRow{Kind: ui.SidebarHeading, Label: i18n.T("spaces")}
 	if t.multiMachineLocked() || t.client == nil || !t.client.Supports(proto.MethodCompanyCreate) {
 		// A list of machines has no one session to choose within, and an
 		// older server has no companies to choose.
@@ -503,7 +505,7 @@ func (t *tui) spacesHeadingLocked() ui.SidebarRow {
 	if c, ok := t.companyLocked(); ok {
 		name = c.Name
 	}
-	width := t.sidebarWidthLocked() - len(row.Label) - 7
+	width := t.sidebarWidthLocked() - runewidth.StringWidth(row.Label) - 7
 	row.Trailing = ui.CompanyLabel(name, len(t.snap.Companies) > 0, width)
 	if t.waitingElsewhereLocked() > 0 {
 		row.Trailing = "! " + row.Trailing
@@ -519,17 +521,17 @@ func (t *tui) agentsSectionLocked() ui.SidebarSection {
 	if t.config.IDELayout() {
 		return ui.SidebarSection{} // each is under its space (tui_ide.go)
 	}
-	grouped := "flat"
+	grouped := i18n.T("flat")
 	if t.grouped {
-		grouped = "grouped"
+		grouped = i18n.T("grouped")
 	}
-	heading := "agents"
+	heading := i18n.T("agents")
 	if v := t.snap.AgentView; v != nil {
 		// Said, so a list that shows three agents of eight does not look
 		// like the whole session (herdr labels it, "filtered" by default).
 		label := v.Label
 		if label == "" {
-			label = "filtered"
+			label = i18n.T("filtered")
 		}
 		heading += " · " + label
 	}
@@ -779,7 +781,7 @@ func groupStateLabel(snap *proto.SessionSnapshot, members []proto.WorkspaceInfo)
 	if blocked == 0 {
 		return ""
 	}
-	return itoaInt(blocked) + " waiting"
+	return itoaInt(blocked) + i18n.T(" waiting")
 }
 
 // agentRowsLocked lists what is running, flat or under its tab.
@@ -1237,7 +1239,7 @@ func (t *tui) navigate(delta int) {
 	t.nav = targets[(at+delta+len(targets))%len(targets)]
 	if t.nav.tool != "" {
 		// A tool's name, as its hover says it, since the icon alone does not.
-		t.message, t.alert, t.msgAt = toolLabels[t.nav.tool], false, time.Now()
+		t.message, t.alert, t.msgAt = i18n.T(toolLabels[t.nav.tool]), false, time.Now()
 	}
 	t.revealSidebarLocked()
 	t.dirty = true
@@ -1371,5 +1373,5 @@ func (t *tui) emptyHintLocked() string {
 	if prefix == "" {
 		prefix = "ctrl+b"
 	}
-	return "empty space · " + prefix + " c opens a terminal"
+	return i18n.T("empty space · ") + prefix + i18n.T(" c opens a terminal")
 }

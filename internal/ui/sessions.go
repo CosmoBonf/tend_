@@ -8,6 +8,7 @@ import (
 
 	"github.com/mattn/go-runewidth"
 
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/vt"
 )
 
@@ -86,13 +87,13 @@ func SessionsLayout(cols, rows int) SessionsGeometry {
 	bottom := box.Y + box.Rows - 2
 	x := box.X + 2
 	place := func(label string) Rect {
-		r := Rect{X: x, Y: bottom, Cols: runewidth.StringWidth(label), Rows: 1}
+		r := Rect{X: x, Y: bottom, Cols: runewidth.StringWidth(i18n.T(label)), Rows: 1}
 		x += r.Cols + 1
 		return r
 	}
 	g.Resume = place(sessionsButtons[0])
 	g.Delete = place(sessionsButtons[1])
-	g.Close = Rect{X: box.X + box.Cols - 2 - runewidth.StringWidth(sessionsButtons[2]), Y: bottom, Cols: runewidth.StringWidth(sessionsButtons[2]), Rows: 1}
+	g.Close = Rect{X: box.X + box.Cols - 2 - runewidth.StringWidth(i18n.T(sessionsButtons[2])), Y: bottom, Cols: runewidth.StringWidth(i18n.T(sessionsButtons[2])), Rows: 1}
 	return g
 }
 
@@ -154,13 +155,13 @@ func SessionAge(now, then time.Time) string {
 	d := now.Sub(then)
 	switch {
 	case d < time.Minute:
-		return "now"
+		return i18n.T("now")
 	case d < time.Hour:
-		return fmt.Sprintf("%dm", int(d.Minutes()))
+		return fmt.Sprintf(i18n.T("%dm"), int(d.Minutes()))
 	case d < 24*time.Hour:
-		return fmt.Sprintf("%dh", int(d.Hours()))
+		return fmt.Sprintf(i18n.T("%dh"), int(d.Hours()))
 	case d < 60*24*time.Hour:
-		return fmt.Sprintf("%dd", int(d.Hours()/24))
+		return fmt.Sprintf(i18n.T("%dd"), int(d.Hours()/24))
 	}
 	return then.Format("Jan 06")
 }
@@ -169,13 +170,13 @@ func SessionAge(now, then time.Time) string {
 func SessionSize(n int64) string {
 	switch {
 	case n < 1<<10:
-		return fmt.Sprintf("%dB", n)
+		return fmt.Sprintf(i18n.T("%dB"), n)
 	case n < 1<<20:
-		return fmt.Sprintf("%dK", n>>10)
+		return fmt.Sprintf(i18n.T("%dK"), n>>10)
 	case n < 1<<30:
-		return fmt.Sprintf("%.1fM", float64(n)/(1<<20))
+		return fmt.Sprintf(i18n.T("%.1fM"), float64(n)/(1<<20))
 	}
-	return fmt.Sprintf("%.1fG", float64(n)/(1<<30))
+	return fmt.Sprintf(i18n.T("%.1fG"), float64(n)/(1<<30))
 }
 
 // sessionProject is the last two parts of a directory, what tells projects
@@ -205,20 +206,20 @@ func drawSessions(dst *vt.Grid, v *SessionsView, theme Theme) {
 		return
 	}
 	right := box.X + box.Cols - 1
-	title := "AGENT SESSIONS"
-	writeString(dst, box.X+(box.Cols-len(title))/2, box.Y+1, title, withBold(theme.NotesAccent), right)
-	count := fmt.Sprintf("%d of %d", len(v.Shown), v.Total)
+	title := i18n.T("AGENT SESSIONS")
+	writeString(dst, box.X+(box.Cols-runewidth.StringWidth(title))/2, box.Y+1, title, withBold(theme.NotesAccent), right)
+	count := fmt.Sprintf(i18n.T("%d of %d"), len(v.Shown), v.Total)
 	if len(v.Marked) > 0 {
-		count = fmt.Sprintf("%d marked · %s", len(v.Marked), count)
+		count = fmt.Sprintf(i18n.T("%d marked · %s"), len(v.Marked), count)
 	}
 	writeString(dst, right-1-runewidth.StringWidth(count), box.Y+1, count, theme.NotesSub, right)
 
 	// The search, with the cursor at its end; what to type while empty.
 	end := g.Search.X + g.Search.Cols
-	x := writeString(dst, g.Search.X, g.Search.Y, "search ", theme.NotesSub, end)
+	x := writeString(dst, g.Search.X, g.Search.Y, i18n.T("search "), theme.NotesSub, end)
 	if v.Query == "" {
 		setCell(dst, x, g.Search.Y, ' ', theme.NotesButton)
-		writeString(dst, x+2, g.Search.Y, "title, project or id", theme.NotesSub, end)
+		writeString(dst, x+2, g.Search.Y, i18n.T("title, project or id"), theme.NotesSub, end)
 	} else {
 		x = writeString(dst, x, g.Search.Y, truncateLeft(v.Query, g.Search.Cols-9), withBold(theme.Notes), end)
 		setCell(dst, x, g.Search.Y, ' ', theme.NotesButton)
@@ -227,11 +228,11 @@ func drawSessions(dst *vt.Grid, v *SessionsView, theme Theme) {
 	listEnd := g.List.X + g.List.Cols
 	switch {
 	case v.Loading:
-		writeString(dst, g.List.X, g.List.Y, "reading the sessions…", theme.NotesSub, listEnd)
+		writeString(dst, g.List.X, g.List.Y, i18n.T("reading the sessions…"), theme.NotesSub, listEnd)
 	case len(v.Shown) == 0 && v.Total == 0:
-		writeString(dst, g.List.X, g.List.Y, "no sessions on this machine yet", theme.NotesSub, listEnd)
+		writeString(dst, g.List.X, g.List.Y, i18n.T("no sessions on this machine yet"), theme.NotesSub, listEnd)
 	case len(v.Shown) == 0:
-		writeString(dst, g.List.X, g.List.Y, "nothing matches the search", theme.NotesSub, listEnd)
+		writeString(dst, g.List.X, g.List.Y, i18n.T("nothing matches the search"), theme.NotesSub, listEnd)
 	}
 	// The columns from the right: size, age, project; the title takes the
 	// rest.
@@ -266,7 +267,7 @@ func drawSessions(dst *vt.Grid, v *SessionsView, theme Theme) {
 			style = sub
 		}
 		if name == "" {
-			name, style = "(empty)", sub
+			name, style = i18n.T("(empty)"), sub
 		}
 		writeString(dst, titleX, y, truncate(name, titleW), style, listEnd)
 		px := titleX + titleW + 1
@@ -277,7 +278,7 @@ func drawSessions(dst *vt.Grid, v *SessionsView, theme Theme) {
 		writeString(dst, listEnd-runewidth.StringWidth(size), y, size, sub, listEnd)
 	}
 	if len(v.Shown) > g.List.Rows && g.List.Rows > 0 {
-		more := fmt.Sprintf("%d–%d of %d", top+1, min(top+g.List.Rows, len(v.Shown)), len(v.Shown))
+		more := fmt.Sprintf(i18n.T("%d–%d of %d"), top+1, min(top+g.List.Rows, len(v.Shown)), len(v.Shown))
 		writeString(dst, right-1-runewidth.StringWidth(more), g.List.Y+g.List.Rows, more, theme.NotesSub, right)
 	}
 
@@ -287,19 +288,19 @@ func drawSessions(dst *vt.Grid, v *SessionsView, theme Theme) {
 		if n == 0 && v.Cursor < len(v.Shown) {
 			n = 1
 		}
-		writeString(dst, box.X+2, msgY, truncate(fmt.Sprintf("delete %d session(s) for good? the conversation cannot be resumed after", n), box.Cols-4), withBold(theme.Notes), right)
-		writeString(dst, box.X+2, hintY, "enter deletes · esc cancels", theme.NotesSub, right)
+		writeString(dst, box.X+2, msgY, truncate(fmt.Sprintf(i18n.T("delete %d session(s) for good? the conversation cannot be resumed after"), n), box.Cols-4), withBold(theme.Notes), right)
+		writeString(dst, box.X+2, hintY, i18n.T("enter deletes · esc cancels"), theme.NotesSub, right)
 	} else {
 		if v.Message != "" {
 			writeString(dst, box.X+2, msgY, truncate(v.Message, box.Cols-4), theme.NotesSub, right)
 		}
-		writeString(dst, box.X+2, hintY, truncate("type to search · ↑↓ move · enter resume · ^g continue in… · tab mark · ^a mark all · ^o mark 30+ days · ^d delete · esc", box.Cols-4), theme.NotesSub, right)
+		writeString(dst, box.X+2, hintY, truncate(i18n.T("type to search · ↑↓ move · enter resume · ^g continue in… · tab mark · ^a mark all · ^o mark 30+ days · ^d delete · esc"), box.Cols-4), theme.NotesSub, right)
 	}
 	for i, r := range []Rect{g.Resume, g.Delete, g.Close} {
-		writeString(dst, r.X, r.Y, sessionsButtons[i], theme.NotesAccent, right)
+		writeString(dst, r.X, r.Y, i18n.T(sessionsButtons[i]), theme.NotesAccent, right)
 	}
 	if g.List.Rows > 0 {
-		legend := "● open in a pane · ✗ cannot be opened here"
+		legend := i18n.T("● open in a pane · ✗ cannot be opened here")
 		writeString(dst, g.Close.X-2-runewidth.StringWidth(legend), g.Close.Y, legend, theme.NotesSub, g.Close.X)
 	}
 }

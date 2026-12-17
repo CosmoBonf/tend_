@@ -5,6 +5,7 @@ import (
 
 	"github.com/mattn/go-runewidth"
 
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/vt"
 )
 
@@ -26,7 +27,7 @@ func promptRect(f Frame, cols, rows int) Rect {
 	if f.PromptHint != "" {
 		// Wide enough for the hint and the keys beside it, up to the screen:
 		// a path cut down to its last few characters says little.
-		width = max(width, runewidth.StringWidth(f.PromptHint)+len(" · enter · esc ")+2)
+		width = max(width, runewidth.StringWidth(f.PromptHint)+runewidth.StringWidth(i18n.T(" · enter · esc "))+2)
 	}
 	for _, c := range f.PromptChoices {
 		// Each is numbered, "1 " before it.
@@ -72,9 +73,9 @@ func drawPrompt(dst *vt.Grid, f Frame, theme Theme) {
 
 	drawPromptChoices(dst, f, r, theme)
 
-	footer := " enter · esc "
+	footer := i18n.T(" enter · esc ")
 	if len(f.PromptChoices) > 0 {
-		footer = " ↑↓ recent · click opens · enter · esc "
+		footer = i18n.T(" ↑↓ recent · click opens · enter · esc ")
 	}
 	if f.PromptHint != "" {
 		// Cut from the left: the end of a path is the part that changes as
@@ -110,7 +111,7 @@ func drawPromptChoices(dst *vt.Grid, f Frame, r Rect, theme Theme) {
 		return
 	}
 	limit := r.X + r.Cols - 1
-	writeString(dst, r.X+2, r.Y+3, "recent", theme.OverlayTitle, limit)
+	writeString(dst, r.X+2, r.Y+3, i18n.T("recent"), theme.OverlayTitle, limit)
 	for i, c := range f.PromptChoices {
 		y := promptChoicesTop(r) + i
 		if y >= r.Y+r.Rows-1 {

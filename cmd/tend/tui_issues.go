@@ -10,6 +10,7 @@ import (
 
 	"github.com/auth-com-br/tend/internal/api"
 	"github.com/auth-com-br/tend/internal/github"
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/proto"
 	"github.com/auth-com-br/tend/internal/ui"
 )
@@ -151,7 +152,7 @@ func (t *tui) loadIssues(seq int) {
 	}
 
 	if !t.client.Supports(proto.MethodGitHubIssues) {
-		t.showIssuesError(seq, "this server is older than the issues panel; "+handoffCommand(t.session)+" moves it to this build")
+		t.showIssuesError(seq, i18n.T("this server is older than the issues panel; ")+handoffCommand(t.session)+i18n.T(" moves it to this build"))
 		return
 	}
 	res, err := t.client.GitHubIssues(params)
@@ -590,7 +591,7 @@ func (t *tui) showIssue(e ui.IssueEntry, reload bool) {
 		}
 		v.Detail.Loading = false
 		if err != nil {
-			v.Detail.Body = "could not read the issue: " + ghError(err)
+			v.Detail.Body = i18n.T("could not read the issue: ") + ghError(err)
 			return
 		}
 		v.Detail.IssueEntry = issueEntry(d.GitHubIssue)
@@ -624,9 +625,9 @@ func (t *tui) openIssueInBrowser() {
 	if url == "" {
 		return
 	}
-	message := "opened " + url
+	message := i18n.T("opened ") + url
 	if err := openURL(url); err != nil {
-		message = fmt.Sprintf("could not open %s: %v", url, err)
+		message = fmt.Sprintf(i18n.T("could not open %s: %v"), url, err)
 	}
 	t.mu.Lock()
 	if t.issues != nil {
@@ -682,7 +683,7 @@ func forgeSaid(err error) string {
 	if strings.Contains(msg, "GitLab") || strings.Contains(msg, "gitlab") {
 		return msg
 	}
-	return "GitHub said: " + msg
+	return i18n.T("GitHub said: ") + msg
 }
 
 func ghError(err error) string {
@@ -690,7 +691,7 @@ func ghError(err error) string {
 	if i := strings.Index(msg, ": "); i > 0 && strings.HasPrefix(msg, "github.") {
 		msg = msg[i+2:]
 	}
-	return msg
+	return i18n.Reason(msg)
 }
 
 // startIssueCompose starts writing: a comment on the issue open, or a new
@@ -801,7 +802,7 @@ func (t *tui) sendIssueCompose() {
 		return
 	}
 	if strings.TrimSpace(c.Body) == "" && !c.NewIssue {
-		v.Message = "a comment needs some text"
+		v.Message = i18n.T("a comment needs some text")
 		t.mu.Unlock()
 		return
 	}
@@ -855,12 +856,12 @@ func (t *tui) sendIssueCompose() {
 			t.openIssueNumber(created.Number, created.URL)
 			t.mu.Lock()
 			if v := t.issues; v != nil {
-				v.Message = fmt.Sprintf("filed #%d · %s", created.Number, created.URL)
+				v.Message = fmt.Sprintf(i18n.T("filed #%d · %s"), created.Number, created.URL)
 			}
 			t.mu.Unlock()
 			return
 		}
-		v.Message = fmt.Sprintf("commented on #%d", number)
+		v.Message = fmt.Sprintf(i18n.T("commented on #%d"), number)
 		t.dirty = true
 		t.mu.Unlock()
 		if onPR {
@@ -931,7 +932,7 @@ func (t *tui) issueConfirmKey(key string) {
 	}
 	repo, number := t.repoOfLocked(v.Target.Repo), v.Target.Number
 	v.Target = nil
-	v.Message = "asking…"
+	v.Message = i18n.T("asking…")
 	t.mu.Unlock()
 	go func() {
 		err := t.client.GitHubIssueState(repo, number, state, reason)
@@ -940,9 +941,9 @@ func (t *tui) issueConfirmKey(key string) {
 			if err != nil {
 				v.Message = forgeSaid(err)
 			} else if state == "closed" {
-				v.Message = fmt.Sprintf("closed #%d as %s", number, reason)
+				v.Message = fmt.Sprintf(i18n.T("closed #%d as %s"), number, i18n.T(reason))
 			} else {
-				v.Message = fmt.Sprintf("reopened #%d", number)
+				v.Message = fmt.Sprintf(i18n.T("reopened #%d"), number)
 			}
 		}
 		seq := t.askIssuesLocked()
@@ -1032,7 +1033,7 @@ func (t *tui) startIssueWork() bool {
 	}
 	agentName := t.issueAgentLocked()
 	prompt := t.config.IssuePrompt(e.URL, e.Number, e.Title, repo)
-	v.Message = fmt.Sprintf("making a worktree for #%d…", e.Number)
+	v.Message = fmt.Sprintf(i18n.T("making a worktree for #%d…"), e.Number)
 	t.dirty = true
 	t.mu.Unlock()
 	t.wakeUp()
@@ -1085,7 +1086,7 @@ func (t *tui) issueWorktree(session, dir string, e ui.IssueEntry, agentName, pro
 		if err != nil {
 			return 0, 0, "", err
 		}
-		return workspaceOf(opened), 0, fmt.Sprintf("#%d already has a worktree: %s", e.Number, branch), nil
+		return workspaceOf(opened), 0, fmt.Sprintf(i18n.T("#%d already has a worktree: %s"), e.Number, branch), nil
 	}
 
 	branch := github.IssueBranch(e.Number, e.Title)
@@ -1099,7 +1100,7 @@ func (t *tui) issueWorktree(session, dir string, e ui.IssueEntry, agentName, pro
 	wt, _ := created["worktree"].(map[string]any)
 	path, _ := wt["path"].(string)
 	if ws == 0 || path == "" {
-		return 0, 0, "", errors.New("the worktree was made, but tend could not tell where")
+		return 0, 0, "", errors.New(i18n.T("the worktree was made, but tend could not tell where"))
 	}
 	argv := append(append([]string{}, issueAgents[agentName]...), prompt)
 	tab, _, err = t.client.NewTab(ws, fmt.Sprintf("#%d %s", e.Number, agentName), proto.PaneSpec{
@@ -1108,7 +1109,7 @@ func (t *tui) issueWorktree(session, dir string, e ui.IssueEntry, agentName, pro
 		Agent:   agentName,
 	})
 	if err != nil {
-		return ws, 0, "", fmt.Errorf("the worktree %s is made, but %s did not start: %w", branch, agentName, err)
+		return ws, 0, "", fmt.Errorf(i18n.T("the worktree %s is made, but %s did not start: %w"), branch, agentName, err)
 	}
 	return ws, tab, fmt.Sprintf("#%d: %s on %s", e.Number, agentName, branch), nil
 }
@@ -1153,7 +1154,7 @@ func (t *tui) saveIssueTitle(title string) {
 	t.dirty = true
 	t.mu.Unlock()
 	t.wakeUp()
-	go t.editIssue(proto.GitHubIssueEditParams{Repo: repo, Number: number, Title: title}, "title saved")
+	go t.editIssue(proto.GitHubIssueEditParams{Repo: repo, Number: number, Title: title}, i18n.T("title saved"))
 }
 
 // editIssue sends an edit, says how it went, and reads the issue and the
@@ -1316,7 +1317,7 @@ func (t *tui) issuePickerKey(key string) {
 	kind := p.Kind
 	t.mu.Unlock()
 	t.wakeUp()
-	go t.editIssue(edit, kind+" saved")
+	go t.editIssue(edit, kind+i18n.T(" saved"))
 }
 
 // nextIssueScope lists the next of what there is to list: in a folder of
@@ -1377,7 +1378,7 @@ func (t *tui) setIssueScopeTo(n int) {
 func (t *tui) issueListError(err error) string {
 	msg := ghError(err)
 	if !t.serverHas(proto.FeatureGitHubFolders) {
-		msg += " — this server is older than lists of several repositories; run " + handoffCommand(t.session)
+		msg += i18n.T(" — this server is older than lists of several repositories; run ") + handoffCommand(t.session)
 	}
 	return msg
 }

@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/auth-com-br/tend/internal/copymode"
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/proto"
 	"github.com/auth-com-br/tend/internal/ui"
 )
@@ -365,7 +366,7 @@ func (t *tui) yank() error {
 	}
 	t.leaveCopy()
 	if strings.TrimSpace(text) == "" {
-		t.setMessage("nothing to copy there", false)
+		t.setMessage(i18n.T("nothing to copy there"), false)
 		return nil
 	}
 	t.copyToClipboard(text, copiedMessage(text, false))
@@ -456,10 +457,10 @@ func (t *tui) runCopySearch(reverse bool) error {
 		return err
 	}
 	if !result.Found {
-		t.setMessage("not found: "+query, true)
+		t.setMessage(i18n.T("not found: ")+query, true)
 		return nil
 	}
-	t.setMessage("/"+query+" · "+itoaInt(result.Total)+" found", false)
+	t.setMessage("/"+query+" · "+itoaInt(result.Total)+i18n.T(" found"), false)
 	return t.setCopyCursor(func(c *copyState) {
 		c.cursor = result.To
 		c.history, c.rows = result.History, max(result.Rows, 1)

@@ -1,8 +1,10 @@
 package explorer
 
 import (
+	"github.com/mattn/go-runewidth"
 	"strconv"
 
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/vt"
 )
 
@@ -99,12 +101,12 @@ func (m *Model) openSettings() {
 func (m *Model) cycleSetting(i int) {
 	p := panelSettings[i]
 	if m.writeSetting == nil {
-		m.say("settings cannot be written from here", true)
+		m.say(i18n.T("settings cannot be written from here"), true)
 		return
 	}
 	next := p.options[(p.optionIndex(m.settings)+1)%len(p.options)]
 	if err := m.writeSetting(p.key, next.toml); err != nil {
-		m.say("settings: "+err.Error(), true)
+		m.say(i18n.T("settings: ")+i18n.Reason(err.Error()), true)
 		return
 	}
 	s := m.settings
@@ -124,7 +126,7 @@ func (m *Model) cycleSetting(i int) {
 	}
 	m.Configure(s)
 	if p.later {
-		m.say(p.label+": "+next.label+", when the panel opens again", false)
+		m.say(i18n.T(p.label)+": "+i18n.T(next.label)+i18n.T(", when the panel opens again"), false)
 	}
 }
 
@@ -158,7 +160,7 @@ func (m *Model) settingsMouse(ev Mouse) {
 }
 
 func (m *Model) drawSettings(g *vt.Grid) {
-	put(g, 1, 0, "Settings", styleAccent, m.cols)
+	put(g, 1, 0, i18n.T("Settings"), styleAccent, m.cols)
 	for i, p := range panelSettings {
 		y := settingsTop + i
 		if y >= m.rows-2 {
@@ -166,15 +168,16 @@ func (m *Model) drawSettings(g *vt.Grid) {
 		}
 		value := p.current(m.settings)
 		if j := p.optionIndex(m.settings); j >= 0 {
-			value = p.options[j].label
+			value = i18n.T(p.options[j].label)
 		}
 		label, valueStyle := styleNormal, styleAccent
 		if i == m.settingsCursor {
 			fill(g, y, 0, m.cols, styleSel)
 			label, valueStyle = styleSel, styleSel
 		}
-		put(g, 2, y, p.label, label, m.cols)
-		put(g, max(m.cols-1-len([]rune(value)), 2+len(p.label)+1), y, value, valueStyle, m.cols)
+		name := i18n.T(p.label)
+		put(g, 2, y, name, label, m.cols)
+		put(g, max(m.cols-1-len([]rune(value)), 2+runewidth.StringWidth(name)+1), y, value, valueStyle, m.cols)
 	}
 	if m.message != "" {
 		style := styleDim
@@ -183,5 +186,5 @@ func (m *Model) drawSettings(g *vt.Grid) {
 		}
 		put(g, 1, m.rows-2, truncate(m.message, m.cols-2), style, m.cols)
 	}
-	put(g, 1, m.rows-1, truncate("enter change  esc", m.cols-2), styleDim, m.cols)
+	put(g, 1, m.rows-1, truncate(i18n.T("enter change  esc"), m.cols-2), styleDim, m.cols)
 }

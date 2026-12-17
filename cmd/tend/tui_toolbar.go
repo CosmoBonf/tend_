@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/auth-com-br/tend/internal/i18n"
 	"time"
 
 	"github.com/auth-com-br/tend/internal/config"
@@ -40,7 +41,7 @@ func (t *tui) toolbarLocked() []ui.ToolbarItem {
 	for _, id := range ids {
 		items = append(items, ui.ToolbarItem{
 			ID:       id,
-			Label:    toolLabels[id],
+			Label:    i18n.T(toolLabels[id]),
 			Active:   id == ui.ToolFiles && t.filesPanelLocked() != 0,
 			Disabled: !toolReady(id),
 			Hover:    id == t.toolbarHover,
@@ -67,7 +68,7 @@ func (t *tui) filesPanelLocked() uint64 {
 // runTool does what a tool is for.
 func (t *tui) runTool(id string) error {
 	if !toolReady(id) {
-		t.setMessage(toolLabels[id], false)
+		t.setMessage(i18n.T(toolLabels[id]), false)
 		return nil
 	}
 	switch id {
@@ -121,8 +122,8 @@ func (t *tui) hoverToolbar(x, y int) bool {
 		// The name comes and goes with the pointer, and never takes away a
 		// message something else put there.
 		if id != "" {
-			t.message, t.alert, t.msgAt = toolLabels[id], false, time.Now()
-		} else if t.message == toolLabels[previous] {
+			t.message, t.alert, t.msgAt = i18n.T(toolLabels[id]), false, time.Now()
+		} else if t.message == i18n.T(toolLabels[previous]) {
 			t.message = ""
 		}
 		t.dirty = true
@@ -141,7 +142,7 @@ func toolChoices() []ui.ToolChoice {
 	var out []ui.ToolChoice
 	for _, id := range config.ToolbarTools {
 		if label, ok := toolLabels[id]; ok {
-			out = append(out, ui.ToolChoice{ID: id, Label: label})
+			out = append(out, ui.ToolChoice{ID: id, Label: i18n.T(label)})
 		}
 	}
 	return out

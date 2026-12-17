@@ -7,6 +7,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/proto"
 	"github.com/auth-com-br/tend/internal/ui"
 )
@@ -131,33 +132,33 @@ func (t *tui) activateLink(pane uint64, url string) {
 	if t.serverKnows(proto.MethodPaneLinkActivate) {
 		handled, err := t.client.ActivateLink(pane, url)
 		if err == nil && handled {
-			t.setMessage("opened by a plugin: "+url, false)
+			t.setMessage(i18n.T("opened by a plugin: ")+url, false)
 			return
 		}
 	}
 	if err := openURL(url); err != nil {
 		// Nowhere to open it — a machine with no desktop — so it goes to
 		// the clipboard, which reaches the user's own machine.
-		t.copyToClipboard(url, "no browser here ("+err.Error()+"); link copied")
+		t.copyToClipboard(url, i18n.T("no browser here (")+err.Error()+i18n.T("); link copied"))
 		return
 	}
-	t.setMessage("opening "+url, false)
+	t.setMessage(i18n.T("opening ")+url, false)
 }
 
 // openURL hands a web URL to the desktop: open on a Mac, xdg-open
 // elsewhere. Only http and https, herdr's safe_web_url.
 func openURL(url string) error {
 	if !strings.HasPrefix(url, "http://") && !strings.HasPrefix(url, "https://") {
-		return errors.New("not a web link")
+		return errors.New(i18n.T("not a web link"))
 	}
 	program := "xdg-open"
 	if runtime.GOOS == "darwin" {
 		program = "open"
 	} else if os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == "" {
-		return errors.New("no desktop")
+		return errors.New(i18n.T("no desktop"))
 	}
 	if _, err := exec.LookPath(program); err != nil {
-		return errors.New("no " + program)
+		return errors.New(i18n.T("no ") + program)
 	}
 	cmd := exec.Command(program, url)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = nil, nil, nil

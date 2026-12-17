@@ -2,6 +2,8 @@ package explorer
 
 import (
 	"sort"
+
+	"github.com/auth-com-br/tend/internal/i18n"
 )
 
 // The panel follows the pane beside it: when that pane's program moves to
@@ -153,5 +155,5 @@ func (m *Model) Reroot(dir string) {
 	m.csearch.results, m.csearch.rows = nil, nil
 	m.searchChanged()
 	m.Refresh()
-	m.say("following "+root, false)
+	m.say(i18n.T("following ")+root, false)
 }

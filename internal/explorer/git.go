@@ -10,6 +10,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/auth-com-br/tend/internal/i18n"
 )
 
 // Everything the explorer knows about git it asks git for, in the porcelain
@@ -424,7 +426,7 @@ func (g Git) Unstage(path string) error {
 // for a command line, not a key next to the one that stages it.
 func (g Git) Discard(c Change) error {
 	if c.Untracked() {
-		return fmt.Errorf("%s is untracked; git has no copy to put back", c.Path)
+		return fmt.Errorf(i18n.T("%s is untracked; git has no copy to put back"), c.Path)
 	}
 	_, err := g.run("checkout", "--", c.Path)
 	return err
@@ -570,7 +572,7 @@ func (g Git) runNet(args ...string) error {
 // published to origin. It says what it did.
 func (g Git) Sync(st *Status) (string, error) {
 	if st == nil || st.Branch == "" || st.detachedOrNone {
-		return "", errors.New("not on a branch")
+		return "", errors.New(i18n.T("not on a branch"))
 	}
 	if st.Upstream == "" {
 		out, _ := g.run("remote")
@@ -579,12 +581,12 @@ func (g Git) Sync(st *Status) (string, error) {
 			hasOrigin = hasOrigin || r == "origin"
 		}
 		if !hasOrigin {
-			return "", errors.New("no upstream, and no origin to publish to")
+			return "", errors.New(i18n.T("no upstream, and no origin to publish to"))
 		}
 		if err := g.runNet("push", "-u", "origin", st.Branch); err != nil {
 			return "", err
 		}
-		return "published " + st.Branch + " to origin", nil
+		return i18n.T("published ") + st.Branch + i18n.T(" to origin"), nil
 	}
 	if err := g.runNet("fetch", "--quiet"); err != nil {
 		return "", err
@@ -598,16 +600,16 @@ func (g Git) Sync(st *Status) (string, error) {
 		if err := g.runNet("pull", "--ff-only", "--quiet"); err != nil {
 			return "", err
 		}
-		did = append(did, "pulled "+strconv.Itoa(fresh.Behind))
+		did = append(did, i18n.T("pulled ")+strconv.Itoa(fresh.Behind))
 	}
 	if fresh.Ahead > 0 {
 		if err := g.runNet("push", "--quiet"); err != nil {
 			return strings.Join(did, ", "), err
 		}
-		did = append(did, "pushed "+strconv.Itoa(fresh.Ahead))
+		did = append(did, i18n.T("pushed ")+strconv.Itoa(fresh.Ahead))
 	}
 	if len(did) == 0 {
-		return "up to date with " + st.Upstream, nil
+		return i18n.T("up to date with ") + st.Upstream, nil
 	}
 	return strings.Join(did, ", "), nil
 }

@@ -6,6 +6,7 @@ import (
 
 	"github.com/mattn/go-runewidth"
 
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/vt"
 )
 
@@ -204,11 +205,11 @@ func (m *Model) runJobNow() {
 // startSync syncs the branch with its upstream in the background.
 func (m *Model) startSync() {
 	if m.git.Top == "" {
-		m.say("not a git repository", true)
+		m.say(i18n.T("not a git repository"), true)
 		return
 	}
 	if m.jobRunning || m.job != nil {
-		m.say("already syncing", false)
+		m.say(i18n.T("already syncing"), false)
 		return
 	}
 	st, g := m.status, m.git
@@ -223,7 +224,7 @@ func (m *Model) startSync() {
 			m.Refresh()
 		}
 	}
-	m.say("syncing…", false)
+	m.say(i18n.T("syncing…"), false)
 }
 
 // --- the branch picker ---------------------------------------------------------
@@ -257,7 +258,7 @@ func (b *branchPicker) match() {
 
 func (m *Model) openBranches() {
 	if m.git.Top == "" {
-		m.say("not a git repository", true)
+		m.say(i18n.T("not a git repository"), true)
 		return
 	}
 	all, err := m.git.Branches()
@@ -313,7 +314,7 @@ func (m *Model) switchTo() {
 		m.fail(err)
 		return
 	}
-	m.say("on "+m.currentBranchName(br), false)
+	m.say(i18n.T("on ")+m.currentBranchName(br), false)
 	m.Refresh()
 }
 
@@ -345,7 +346,7 @@ func branchTop(m *Model) int { return max(m.branches.cursor-m.listRows()+1, 0) }
 
 func (m *Model) drawBranches(g *vt.Grid) (int, int, bool) {
 	b := &m.branches
-	put(g, 1, 0, "switch branch · type a new name to create one", styleAccent, m.cols)
+	put(g, 1, 0, i18n.T("switch branch · type a new name to create one"), styleAccent, m.cols)
 	x := put(g, 1, 1, "› ", styleAccent, m.cols)
 	cx := put(g, x, 1, truncate(b.filter, m.cols-x-1), styleNormal, m.cols)
 	top := branchTop(m)
@@ -365,7 +366,7 @@ func (m *Model) drawBranches(g *vt.Grid) (int, int, bool) {
 		case br.Current:
 			mark, style = "● ", styleGreen
 		case br.New:
-			mark, name, style = "+ ", "create branch \""+br.Name+"\"", styleAccent
+			mark, name, style = "+ ", i18n.T("create branch \"")+br.Name+"\"", styleAccent
 		}
 		if at == b.cursor {
 			fill(g, y, 0, m.cols, styleSel)
@@ -374,8 +375,8 @@ func (m *Model) drawBranches(g *vt.Grid) (int, int, bool) {
 		put(g, 1, y, mark+truncate(name, m.cols-4), style, m.cols)
 	}
 	if len(b.shown) == 0 {
-		put(g, 2, 2, "no branch matches", styleDim, m.cols)
+		put(g, 2, 2, i18n.T("no branch matches"), styleDim, m.cols)
 	}
-	put(g, 1, m.rows-1, truncate("enter switch or create  esc", m.cols-2), styleDim, m.cols)
+	put(g, 1, m.rows-1, truncate(i18n.T("enter switch or create  esc"), m.cols-2), styleDim, m.cols)
 	return cx, 1, true
 }

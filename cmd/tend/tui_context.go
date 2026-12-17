@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/auth-com-br/tend/internal/capture"
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/notify"
 	"github.com/auth-com-br/tend/internal/proto"
 	"github.com/auth-com-br/tend/internal/ui"
@@ -57,7 +58,7 @@ func (t *tui) loadContext() {
 		t.mu.Lock()
 		if v := t.contextView; v != nil {
 			v.Loading = false
-			v.Message = "this server is older than the context panel; tend handoff moves it to this build"
+			v.Message = i18n.T("this server is older than the context panel; tend handoff moves it to this build")
 		}
 		t.dirty = true
 		t.mu.Unlock()
@@ -78,7 +79,7 @@ func (t *tui) loadContext() {
 	}
 	v.Loading = false
 	if err != nil {
-		v.Message = "could not read the context: " + err.Error()
+		v.Message = i18n.T("could not read the context: ") + err.Error()
 		return
 	}
 	var was uint64
@@ -106,19 +107,19 @@ func contextEntry(it proto.ContextItem) ui.ContextEntry {
 			e.Parts = append(e.Parts, ui.ContextPart{Heading: heading, Value: value})
 		}
 	}
-	add("NOTE", it.Note)
+	add(i18n.T("NOTE"), it.Note)
 	if it.Title != "" && it.URL != "" {
-		add("PAGE", it.Title)
+		add(i18n.T("PAGE"), it.Title)
 	}
-	add("URL", it.URL)
+	add(i18n.T("URL"), it.URL)
 	element := it.Selector
 	if it.Tag != "" && !strings.HasPrefix(element, it.Tag) {
 		element = strings.TrimSpace(it.Tag + " " + element)
 	}
 	if it.Kind == capture.KindElement {
-		add("SELECTED ELEMENT", element)
+		add(i18n.T("SELECTED ELEMENT"), element)
 	}
-	add("FILE", it.Path)
+	add(i18n.T("FILE"), it.Path)
 	if len(it.Attributes) > 0 {
 		names := make([]string, 0, len(it.Attributes))
 		for name := range it.Attributes {
@@ -129,11 +130,11 @@ func contextEntry(it proto.ContextItem) ui.ContextEntry {
 		for _, name := range names {
 			pairs = append(pairs, name+"="+it.Attributes[name])
 		}
-		add("ATTRIBUTES", strings.Join(pairs, "  "))
+		add(i18n.T("ATTRIBUTES"), strings.Join(pairs, "  "))
 	}
-	add("TEXT", it.Text)
+	add(i18n.T("TEXT"), it.Text)
 	if it.Source != "" {
-		add("FROM", it.Source)
+		add(i18n.T("FROM"), it.Source)
 	}
 	return e
 }
@@ -283,11 +284,11 @@ func (t *tui) contextButton(b ui.ContextButton) error {
 
 	switch b {
 	case ui.ContextCopy:
-		t.copyToClipboard(capture.Format([]proto.ContextItem{item}), "copied the context")
+		t.copyToClipboard(capture.Format([]proto.ContextItem{item}), i18n.T("copied the context"))
 		return nil
 	case ui.ContextSend, ui.ContextSendAll:
 		if target == 0 {
-			t.setContextMessage("no pane to send to in this tab")
+			t.setContextMessage(i18n.T("no pane to send to in this tab"))
 			return nil
 		}
 		ids := []uint64{item.ID}
@@ -297,17 +298,17 @@ func (t *tui) contextButton(b ui.ContextButton) error {
 			ids = nil
 		}
 		if err := t.client.ContextSend(target, ids); err != nil {
-			t.setContextMessage("could not send it: " + err.Error())
+			t.setContextMessage(i18n.T("could not send it: ") + err.Error())
 			return nil
 		}
 		// To the agent, where it was typed, for the user to read it over
 		// and send it on.
 		t.closeContext()
-		t.setMessage("typed into "+targetName+" — read it over and press enter to send", false)
+		t.setMessage(i18n.T("typed into ")+targetName+i18n.T(" — read it over and press enter to send"), false)
 		return t.jumpToPane(target)
 	case ui.ContextRemove:
 		if err := t.client.ContextRemove([]uint64{item.ID}); err != nil {
-			t.setContextMessage("could not remove it: " + err.Error())
+			t.setContextMessage(i18n.T("could not remove it: ") + err.Error())
 		}
 		return nil
 	case ui.ContextClear:
@@ -321,7 +322,7 @@ func (t *tui) contextButton(b ui.ContextButton) error {
 			return nil
 		}
 		if err := t.client.ContextClear(); err != nil {
-			t.setContextMessage("could not clear it: " + err.Error())
+			t.setContextMessage(i18n.T("could not clear it: ") + err.Error())
 		}
 		return nil
 	}
@@ -343,7 +344,7 @@ func (t *tui) setContextMessage(msg string) {
 // it opens, unless something else is up and has the keys, when a notice
 // says where it is instead.
 func (t *tui) contextArrived(ev proto.Event) {
-	what := "from the " + ev.Title
+	what := i18n.T("from the ") + ev.Title
 	if n := ev.Body; n != "" {
 		what = n + " " + what
 	}
@@ -356,9 +357,9 @@ func (t *tui) contextArrived(ev proto.Event) {
 	case open:
 		t.contextChanged()
 	case busy:
-		t.raise(ui.ToastCustom, "context", what+" — prefix+C to look it over", 0, notify.SoundNone)
+		t.raise(ui.ToastCustom, "context", what+i18n.T(" — prefix+C to look it over"), 0, notify.SoundNone)
 	default:
 		_ = t.openContext()
-		t.setMessage(what+" in the context — s sends one, S all of it", false)
+		t.setMessage(what+i18n.T(" in the context — s sends one, S all of it"), false)
 	}
 }

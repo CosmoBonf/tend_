@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/auth-com-br/tend/internal/i18n"
 )
 
 // The ✧ commit message is herdr-sidebar's (`suggest.rs`): the local `claude`
@@ -156,7 +158,7 @@ func (m *Model) startSuggest() {
 		return
 	}
 	if m.jobRunning || m.job != nil {
-		m.say("busy; try again in a moment", false)
+		m.say(i18n.T("busy; try again in a moment"), false)
 		return
 	}
 	diff, files, err := m.git.DiffForMessage()
@@ -165,7 +167,7 @@ func (m *Model) startSuggest() {
 		return
 	}
 	if strings.TrimSpace(diff) == "" && len(files) == 0 {
-		m.say("no changes to describe", true)
+		m.say(i18n.T("no changes to describe"), true)
 		return
 	}
 	m.job = func() func(*Model) {
@@ -175,5 +177,5 @@ func (m *Model) startSuggest() {
 			m.say("", false)
 		}
 	}
-	m.say("✧ drafting a commit message…", false)
+	m.say(i18n.T("✧ drafting a commit message…"), false)
 }

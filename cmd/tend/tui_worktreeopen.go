@@ -4,6 +4,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/auth-com-br/tend/internal/api"
+	"github.com/auth-com-br/tend/internal/i18n"
 	sessionpkg "github.com/auth-com-br/tend/internal/session"
 	"github.com/auth-com-br/tend/internal/ui"
 )
@@ -69,17 +70,17 @@ func (t *tui) openWorktreeMenu(workspace uint64, x, y int) {
 			// herdr's status_label.
 			switch {
 			case text(wt["open_workspace_id"]) != "":
-				e.Status = "open"
+				e.Status = i18n.In("state", "open")
 			case e.Branch != "":
 			case wt["is_detached"] == true && wt["is_linked_worktree"] == true:
-				e.Status = "detached"
+				e.Status = i18n.T("detached")
 			default:
-				e.Status = "root"
+				e.Status = i18n.T("root")
 			}
 			entries = append(entries, e)
 		}
 		if len(entries) == 0 {
-			t.setMessage("this repository has no worktrees to open", false)
+			t.setMessage(i18n.T("this repository has no worktrees to open"), false)
 			return
 		}
 		t.mu.Lock()

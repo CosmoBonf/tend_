@@ -15,6 +15,7 @@ import (
 
 	"golang.org/x/term"
 
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/vt"
 )
 
@@ -58,6 +59,12 @@ type RemoteFS interface {
 	// was: what somebody else wrote there meanwhile is never written over
 	// (ErrChangedThere).
 	WriteFile(ctx context.Context, remote string, data, was []byte) error
+	// Create makes an empty file or a folder, and Move renames one to a
+	// path; neither over something already there. Remove deletes for good,
+	// a folder with all that is in it.
+	Create(ctx context.Context, remote string, dir bool) error
+	Move(ctx context.Context, from, to string) error
+	Remove(ctx context.Context, remote string) error
 }
 
 // listing is a folder as the browser shows it: the folder, what is in it,
@@ -69,22 +76,23 @@ type listing struct {
 	// shown is entries as listed: ".." first, folders, then files.
 	shown       []RemoteEntry
 	cursor, top int
-	// back is the folder just left by "..", to put the cursor on.
+	// back is the entry to put the cursor on at the next set: the folder
+	// just left by "..", or what was just made or renamed.
 	back string
 }
 
-// set shows dir's entries, the cursor at the top of a folder just entered
-// and on the one just left when going up.
+// set shows dir's entries, the cursor at the top of a folder just entered,
+// on the one just left when going up, and where it was otherwise.
 func (l *listing) set(dir string, entries []RemoteEntry, hidden bool) {
 	moved := dir != l.path
 	l.path, l.entries = dir, entries
 	l.sort(hidden)
 	if moved {
 		l.cursor, l.top = 0, 0
-		for i, e := range l.shown {
-			if l.back != "" && e.Name == l.back {
-				l.cursor = i
-			}
+	}
+	for i, e := range l.shown {
+		if l.back != "" && e.Name == l.back {
+			l.cursor = i
 		}
 	}
 	l.back = ""
@@ -207,6 +215,12 @@ type Remote struct {
 	// sending is what was picked or dropped to send, while the folder of
 	// the other machine it goes to is chosen; nil otherwise.
 	sending []string
+	// moving is the path there of what is being moved, while the folder it
+	// goes to is chosen; "" otherwise. question is a line being typed, and
+	// menu the menu, each nil when not up (remote_ops.go).
+	moving   string
+	question *question
+	menu     *remoteMenu
 
 	// cache is each folder of the other machine as last read, shown at
 	// once when opened again while it is read anew; reading is the folders
@@ -282,7 +296,7 @@ func (r *Remote) say(text string, alert bool) { r.status, r.alert = text, alert 
 
 func (r *Remote) home() {
 	r.loading = true
-	r.say("connecting…", false)
+	r.say(i18n.T("connecting…"), false)
 	r.generation++
 	gen := r.generation
 	r.async(func() func(*Remote) {
@@ -295,7 +309,7 @@ func (r *Remote) home() {
 			}
 			if err != nil {
 				r.loading = false
-				r.say(err.Error(), true)
+				r.say(i18n.Reason(err.Error()), true)
 				return
 			}
 			r.say("", false)
@@ -325,7 +339,7 @@ func (r *Remote) open(dir string) {
 			// The folder stays where it was: one that cannot be read
 			// is said, not shown empty.
 			r.far.back = ""
-			r.say(dir+": "+err.Error(), true)
+			r.say(dir+": "+i18n.Reason(err.Error()), true)
 			return
 		}
 		r.far.set(dir, entries, r.hidden)
@@ -397,7 +411,7 @@ func (r *Remote) activate() {
 		r.up()
 	case e.Dir:
 		r.open(path.Join(r.far.path, e.Name))
-	case r.sending != nil:
+	case r.choosing():
 		// A file is no place to send to: the folder it is in is.
 	default:
 		r.download()
@@ -448,8 +462,8 @@ func (r *Remote) startTransferThen(up bool, name string, copy func(ctx context.C
 		return func(r *Remote) {
 			tr.over = true
 			if err != nil {
-				tr.failed, tr.note, tr.err = true, err.Error(), err
-				r.say(name+": "+err.Error(), true)
+				tr.failed, tr.note, tr.err = true, i18n.Reason(err.Error()), err
+				r.say(name+": "+i18n.Reason(err.Error()), true)
 			} else {
 				done(r, tr, result)
 			}
@@ -488,7 +502,7 @@ func (r *Remote) Running() bool {
 
 // download fetches the entry under the cursor, a folder whole.
 func (r *Remote) download() {
-	if r.sending != nil {
+	if r.choosing() {
 		return
 	}
 	e, ok := r.far.selected()
@@ -501,7 +515,7 @@ func (r *Remote) download() {
 		return r.fs.Fetch(ctx, remote, e.Dir, r.downloads, p)
 	}, func(r *Remote, tr *transfer, saved string) {
 		tr.note = tildeHome(saved)
-		r.say("saved "+tildeHome(saved), false)
+		r.say(i18n.T("saved ")+tildeHome(saved), false)
 	})
 }
 
@@ -510,12 +524,12 @@ func (r *Remote) download() {
 // pick puts this machine's folders up, to choose what to send.
 func (r *Remote) pick() {
 	if r.far.path == "" {
-		r.say("not connected yet", true)
+		r.say(i18n.T("not connected yet"), true)
 		return
 	}
 	r.near = &listing{}
 	r.openNear(r.nearHome, "")
-	r.say("pick what to send", false)
+	r.say(i18n.T("pick what to send"), false)
 }
 
 // openNear shows a folder of this machine, the cursor on back if it is
@@ -524,7 +538,7 @@ func (r *Remote) pick() {
 func (r *Remote) openNear(dir, back string) {
 	entries, err := localList(dir)
 	if err != nil {
-		r.say(err.Error(), true)
+		r.say(i18n.Reason(err.Error()), true)
 		return
 	}
 	r.near.back = back
@@ -585,7 +599,7 @@ func (r *Remote) choosePicked() {
 // paths go to. The owner's ask: what is sent goes where they choose, not
 // wherever the panel happened to be.
 func (r *Remote) chooseDestination(paths []string) {
-	r.sending = paths
+	r.sending, r.moving, r.question, r.menu = paths, "", nil, nil
 	r.say("", false)
 }
 
@@ -610,7 +624,7 @@ func (r *Remote) sendHere() {
 }
 
 func (r *Remote) cancelSend() {
-	r.near, r.sending = nil, nil
+	r.near, r.sending, r.moving = nil, nil, ""
 	r.say("", false)
 }
 
@@ -620,7 +634,7 @@ func (r *Remote) send(paths []string, dest string) {
 	for _, local := range paths {
 		info, err := os.Stat(local)
 		if err != nil {
-			r.say(err.Error(), true)
+			r.say(i18n.Reason(err.Error()), true)
 			continue
 		}
 		name, dir := filepath.Base(local), info.IsDir()
@@ -628,7 +642,7 @@ func (r *Remote) send(paths []string, dest string) {
 			return r.fs.Put(ctx, local, dir, dest, p)
 		}, func(r *Remote, tr *transfer, given string) {
 			tr.note = path.Join(dest, given)
-			r.say("sent → "+path.Join(dest, given), false)
+			r.say(i18n.T("sent → ")+path.Join(dest, given), false)
 			delete(r.cache, dest)
 			if r.far.path == dest {
 				r.reload()
@@ -642,13 +656,23 @@ func (r *Remote) send(paths []string, dest string) {
 // way the terminal quotes it — and goes on to the choice of where it goes.
 // Anything else pasted is not a key, and is let go.
 func (r *Remote) Paste(text string) {
+	if r.question != nil {
+		// A name pasted into the question is typing, not a drop.
+		r.question.text += strings.Map(func(c rune) rune {
+			if c < ' ' || c == 0x7f {
+				return -1
+			}
+			return c
+		}, text)
+		return
+	}
 	paths := droppedPaths(text)
 	if len(paths) == 0 {
-		r.say("drop a file or a folder here to send it", false)
+		r.say(i18n.T("drop a file or a folder here to send it"), false)
 		return
 	}
 	if r.far.path == "" {
-		r.say("not connected yet", true)
+		r.say(i18n.T("not connected yet"), true)
 		return
 	}
 	r.near = nil
@@ -660,7 +684,7 @@ func (r *Remote) sendingLabel() string {
 	if len(r.sending) == 1 {
 		return filepath.Base(r.sending[0])
 	}
-	return strconv.Itoa(len(r.sending)) + " items"
+	return strconv.Itoa(len(r.sending)) + i18n.T(" items")
 }
 
 // --- keys, mouse, drawing --------------------------------------------------
@@ -685,17 +709,35 @@ func (r *Remote) toggleHidden() {
 // shownTransfers is how many transfers are listed: all of them, but never
 // so many that fewer than three entries of the folder are left.
 func (r *Remote) shownTransfers() int {
-	return min(len(r.transfers), max(r.rows-7, 0))
+	return min(len(r.transfers), max(r.rows-7-r.opsRows(), 0))
 }
 
 // listRows is how many entries fit: the name and the folder above them,
 // the transfers, the message and the buttons below.
-func (r *Remote) listRows() int { return max(r.rows-4-r.shownTransfers(), 1) }
+func (r *Remote) listRows() int { return max(r.rows-4-r.opsRows()-r.shownTransfers(), 1) }
+
+// opsRows is the line of buttons that make, move and delete, over the
+// copies' line: there while the folders are just being looked at, in a
+// panel tall enough to spare it.
+func (r *Remote) opsRows() int {
+	if r.near != nil || r.choosing() || r.rows < 9 {
+		return 0
+	}
+	return 1
+}
 
 func (r *Remote) clamp() { r.current().clamp(r.listRows()) }
 
 // Key handles a key.
 func (r *Remote) Key(k Key) {
+	switch {
+	case r.question != nil:
+		r.questionKey(k)
+		return
+	case r.menu != nil:
+		r.menuKey(k)
+		return
+	}
 	l := r.current()
 	if l.move(k.Name, r.listRows()) {
 		r.clamp()
@@ -720,17 +762,27 @@ func (r *Remote) Key(k Key) {
 		case "esc", "q":
 			r.cancelSend()
 		}
-	case r.sending != nil:
+	case r.choosing():
 		switch k.Name {
 		case "s":
-			r.sendHere()
+			r.putHere()
 		case "esc", "q":
 			r.cancelSend()
 		case "r":
 			r.reload()
 		}
 	default:
+		if op, ok := opKey(k.Name); ok {
+			r.runOp(op)
+			return
+		}
 		switch k.Name {
+		case "m":
+			r.openMenu()
+		case "R":
+			if e, ok := r.far.selected(); ok {
+				r.askRename(e)
+			}
 		case "d":
 			r.download()
 		case "e":
@@ -751,13 +803,44 @@ func (r *Remote) Key(k Key) {
 // on a transfer going on asks to stop it at its ✕; on one that is over, it
 // puts it away.
 func (r *Remote) Mouse(ev Mouse) {
+	switch {
+	case r.menu != nil:
+		r.menuMouse(ev)
+		return
+	case r.question != nil && (ev.Y != r.rows-1 || ev.Wheel != 0):
+		return
+	}
 	l := r.current()
 	if ev.Wheel != 0 {
 		l.wheel(ev.Wheel, r.listRows())
 		r.clamp()
 		return
 	}
+	if ev.Press && ev.Button == 2 && r.opsRows() > 0 && r.far.path != "" {
+		// A right-click is the menu, on the entry under it or, below the
+		// last, on the folder shown.
+		row := ev.Y - 2
+		if row < 0 || row >= r.listRows() {
+			return
+		}
+		if l.top+row < len(l.shown) {
+			l.cursor = l.top + row
+			r.openMenu()
+			return
+		}
+		was := l.cursor
+		l.cursor = len(l.shown) // nothing under it
+		r.openMenu()
+		l.cursor = was
+		return
+	}
 	if !ev.Press || ev.Button != 0 {
+		return
+	}
+	if r.question == nil && r.opsRows() > 0 && ev.Y == r.rows-2 {
+		if op, ok := opAt(ev.X, r.cols); ok {
+			r.runOp(op)
+		}
 		return
 	}
 	if ev.Y == r.rows-1 {
@@ -820,12 +903,18 @@ func (r *Remote) Draw(g *vt.Grid) {
 	if r.cols < 4 || r.rows < 5 {
 		return
 	}
+	if r.menu != nil {
+		r.drawMenu(g)
+		return
+	}
 	l := r.current()
 	switch {
 	case r.near != nil:
-		put(g, 1, 0, truncate("⇡ send what? (this machine)", r.cols-2), styleNear, r.cols)
+		put(g, 1, 0, truncate(i18n.T("⇡ send what? (this machine)"), r.cols-2), styleNear, r.cols)
 	case r.sending != nil:
-		put(g, 1, 0, truncate("⇡ "+r.sendingLabel()+" → where?", r.cols-2), styleNear, r.cols)
+		put(g, 1, 0, truncate("⇡ "+r.sendingLabel()+i18n.T(" → where?"), r.cols-2), styleNear, r.cols)
+	case r.moving != "":
+		put(g, 1, 0, truncate(i18n.T("move where? ")+path.Base(r.moving), r.cols-2), styleNear, r.cols)
 	default:
 		put(g, 1, 0, truncate("⇄ "+r.name, r.cols-2), styleProject, r.cols)
 	}
@@ -846,7 +935,7 @@ func (r *Remote) Draw(g *vt.Grid) {
 		case e.Link:
 			style = styleRemoteLink
 		}
-		if strings.HasPrefix(e.Name, ".") && e.Name != ".." || r.sending != nil && !e.Dir {
+		if strings.HasPrefix(e.Name, ".") && e.Name != ".." || r.choosing() && !e.Dir {
 			style.Attrs |= vt.AttrDim
 		}
 		if i == l.cursor {
@@ -866,9 +955,14 @@ func (r *Remote) Draw(g *vt.Grid) {
 		msgStyle = styleErr
 	}
 	if msg == "" && r.loading {
-		msg = "reading…"
+		msg = i18n.T("reading…")
 	}
-	put(g, 1, r.rows-2, truncate(msg, r.cols-2), msgStyle, r.cols)
+	put(g, 1, r.rows-2-r.opsRows(), truncate(msg, r.cols-2), msgStyle, r.cols)
+	if r.question != nil {
+		r.drawQuestion(g)
+	} else if r.opsRows() > 0 {
+		drawOps(g, r.rows-2, r.cols)
+	}
 	r.drawButtons(g)
 }
 
@@ -881,7 +975,7 @@ func (r *Remote) drawTransfers(g *vt.Grid) {
 	from := len(r.transfers) - n
 	for i := 0; i < n; i++ {
 		tr := r.transfers[from+i]
-		y := r.rows - 2 - n + i
+		y := r.rows - 2 - r.opsRows() - n + i
 		r.transferRows[y] = tr
 		arrow := "⇣ "
 		if tr.up {
@@ -935,8 +1029,11 @@ func (r *Remote) drawButtons(g *vt.Grid) {
 		hiddenLabel = " .  "
 	}
 	switch {
+	case r.question != nil:
+		button(i18n.T(" ✓ ok "), styleButtonGo, r.answer)
+		button(i18n.T(" ✕ cancel "), styleButton, func() { r.question = nil })
 	case r.near != nil:
-		button(" ▸ next ", styleButtonGo, r.choosePicked)
+		button(i18n.T(" ▸ next "), styleButtonGo, r.choosePicked)
 		button(" ✕ ", styleButton, r.cancelSend)
 		button(" ↑ ", styleButton, r.up)
 		button(" ~ ", styleButton, r.goHome)
@@ -944,15 +1041,19 @@ func (r *Remote) drawButtons(g *vt.Grid) {
 	case r.sending != nil:
 		target := path.Base(r.sendTarget())
 		if r.sendTarget() == r.far.path {
-			target = "here"
+			target = i18n.T("here")
 		} else {
 			target += "/"
 		}
-		label := " ⇡ send to " + target + " "
+		label := i18n.T(" ⇡ send to ") + target + " "
 		if len([]rune(label)) > r.cols-8 {
-			label = " ⇡ send " + truncate(target, max(r.cols-17, 3)) + " "
+			label = i18n.T(" ⇡ send ") + truncate(target, max(r.cols-17, 3)) + " "
 		}
 		button(label, styleButtonGo, r.sendHere)
+		button(" ✕ ", styleButton, r.cancelSend)
+		button(" ↑ ", styleButton, r.up)
+	case r.moving != "":
+		button(moveButton(path.Base(r.sendTarget()), r.sendTarget() == r.far.path, r.cols), styleButtonGo, r.moveHere)
 		button(" ✕ ", styleButton, r.cancelSend)
 		button(" ↑ ", styleButton, r.up)
 	default:
@@ -960,7 +1061,7 @@ func (r *Remote) drawButtons(g *vt.Grid) {
 		// button with no room is left out, and in the ide layout's narrow
 		// column the one left out was send, so there was no way to send
 		// anything with the mouse, nor a sign that it could be done.
-		download, send, edit := " ⇣ download ", " ⇡ send ", " ✎ edit "
+		download, send, edit := i18n.T(" ⇣ download "), i18n.T(" ⇡ send "), i18n.T(" ✎ edit ")
 		if r.cols < 31 {
 			edit = " ✎ "
 		}

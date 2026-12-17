@@ -4,6 +4,7 @@ import (
 	"os"
 
 	"github.com/auth-com-br/tend/internal/config"
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/ui"
 )
 
@@ -26,9 +27,9 @@ const onboardingContinue = "[ ↵ continue ]"
 // onboardingLines is the welcome, herdr's words with tend's name, and the
 // keys this client has: its prefix and the help's key after it.
 func onboardingLines(cfg config.Config, bindings map[string]ui.Command) []string {
-	keys := "? shows keybinds · s the settings"
+	keys := i18n.T("? shows keybinds · s the settings")
 	if help := ui.KeyFor(bindings, ui.CommandHelp); help != "" {
-		keys = help + " shows keybinds · " + ui.KeyFor(bindings, ui.CommandSettings) + " the settings"
+		keys = help + i18n.T(" shows keybinds · ") + ui.KeyFor(bindings, ui.CommandSettings) + i18n.T(" the settings")
 	}
 	prefix := "prefix"
 	if p := cfg.Keys.Prefix; p != "" && p != "none" {
@@ -36,16 +37,16 @@ func onboardingLines(cfg config.Config, bindings map[string]ui.Command) []string
 	}
 	return []string{
 		"tend",
-		"terminal workspace manager for coding agents",
+		i18n.T("terminal workspace manager for coding agents"),
 		"",
-		"this is a mouse-first terminal.",
-		"click the sidebar to switch spaces, drag pane",
-		"borders to resize, right-click for context menus.",
+		i18n.T("this is a mouse-first terminal."),
+		i18n.T("click the sidebar to switch spaces, drag pane"),
+		i18n.T("borders to resize, right-click for context menus."),
 		"",
-		prefix + " enters prefix mode · then " + keys,
-		"next: install optional agent integrations for more reliable state",
+		prefix + i18n.T(" enters prefix mode · then ") + keys,
+		i18n.T("next: install optional agent integrations for more reliable state"),
 		"",
-		onboardingContinue,
+		i18n.T(onboardingContinue),
 	}
 }
 

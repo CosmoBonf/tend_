@@ -5,6 +5,7 @@ import (
 
 	"github.com/mattn/go-runewidth"
 
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/vt"
 )
 
@@ -137,7 +138,7 @@ func ToolsMenu(tools []ToolChoice, x, y int) Menu {
 	for _, t := range tools {
 		items = append(items, MenuItem{Label: t.Label, Action: MenuTool, Arg: t.ID})
 	}
-	return Menu{Title: "tools", Items: items, X: x, Y: y}
+	return Menu{Title: i18n.T("tools"), Items: items, X: x, Y: y}
 }
 
 // VersionLine says which tend is running: this client's build, and the
@@ -146,7 +147,7 @@ func ToolsMenu(tools []ToolChoice, x, y int) Menu {
 func VersionLine(client, server string) string {
 	line := "tend " + DisplayVersion(client)
 	if server != "" && DisplayVersion(server) != DisplayVersion(client) {
-		line += " · server " + DisplayVersion(server)
+		line += i18n.T(" · server ") + DisplayVersion(server)
 	}
 	return line
 }
@@ -168,27 +169,27 @@ func DisplayVersion(s string) string {
 // command line only — marked with a dot, as update ready is, while the
 // server is another build than this client.
 func GlobalMenu(stale, ready, notes bool, x, y int) Menu {
-	about := "about tend"
+	about := i18n.T("about tend")
 	if stale {
 		about += " ●"
 	}
 	items := []MenuItem{{Label: about, Action: MenuAbout}}
 	items = append(items, []MenuItem{
 		// tend's own, above herdr's: where to find everything else.
-		{Label: "all tools...", Action: MenuTools},
-		{Label: "MCP servers", Action: MenuMCP},
-		{Label: "GitHub account...", Action: MenuGitHub},
-		{Label: "settings", Action: MenuSettings},
-		{Label: "keybinds", Action: MenuKeybinds},
-		{Label: "reload config", Action: MenuReload},
+		{Label: i18n.T("all tools..."), Action: MenuTools},
+		{Label: i18n.T("MCP servers"), Action: MenuMCP},
+		{Label: i18n.T("GitHub account..."), Action: MenuGitHub},
+		{Label: i18n.T("settings"), Action: MenuSettings},
+		{Label: i18n.T("keybinds"), Action: MenuKeybinds},
+		{Label: i18n.T("reload config"), Action: MenuReload},
 	}...)
 	switch {
 	case ready:
-		items = append(items, MenuItem{Label: "update ready ●", Action: MenuWhatsNew})
+		items = append(items, MenuItem{Label: i18n.T("update ready ●"), Action: MenuWhatsNew})
 	case notes:
-		items = append(items, MenuItem{Label: "what's new", Action: MenuWhatsNew})
+		items = append(items, MenuItem{Label: i18n.T("what's new"), Action: MenuWhatsNew})
 	}
-	return Menu{Title: "menu", Items: append(items, MenuItem{Label: "detach", Action: MenuDetach}), X: x, Y: y}
+	return Menu{Title: i18n.T("menu"), Items: append(items, MenuItem{Label: i18n.T("detach"), Action: MenuDetach}), X: x, Y: y}
 }
 
 // MenuItem is one line of a menu.
@@ -228,17 +229,17 @@ type Menu struct {
 // SSHMenu is what a right-click on a saved SSH connection offers. open says
 // whether it is open in a space, which "connect" then goes to.
 func SSHMenu(id, name string, open bool, x, y int) Menu {
-	connect := "connect"
+	connect := i18n.T("connect")
 	if open {
-		connect = "go to it"
+		connect = i18n.T("go to it")
 	}
 	return Menu{Title: name, SSH: id, X: x, Y: y, Items: []MenuItem{
 		{Label: connect, Action: MenuSSHConnect},
-		{Label: "edit...", Action: MenuSSHEdit},
-		{Label: "move to group...", Action: MenuSSHMove},
-		{Label: "duplicate", Action: MenuSSHDuplicate},
-		{Label: "copy ssh command", Action: MenuSSHCopy},
-		{Label: "delete", Action: MenuSSHDelete},
+		{Label: i18n.T("edit..."), Action: MenuSSHEdit},
+		{Label: i18n.T("move to group..."), Action: MenuSSHMove},
+		{Label: i18n.T("duplicate"), Action: MenuSSHDuplicate},
+		{Label: i18n.T("copy ssh command"), Action: MenuSSHCopy},
+		{Label: i18n.T("delete"), Action: MenuSSHDelete},
 	}}
 }
 
@@ -252,42 +253,42 @@ func SSHMoveMenu(id, name, current string, groups []string, x, y int) Menu {
 		}
 	}
 	if current != "" {
-		items = append(items, MenuItem{Label: "out of " + current, Action: MenuSSHMoveTo})
+		items = append(items, MenuItem{Label: i18n.T("out of ") + current, Action: MenuSSHMoveTo})
 	}
-	items = append(items, MenuItem{Label: "new group...", Action: MenuSSHMoveNew})
-	return Menu{Title: "move " + name + " to", SSH: id, X: x, Y: y, Items: items}
+	items = append(items, MenuItem{Label: i18n.T("new group..."), Action: MenuSSHMoveNew})
+	return Menu{Title: i18n.T("move ") + name + i18n.T(" to"), SSH: id, X: x, Y: y, Items: items}
 }
 
 // SSHDeleteMenu asks once more before a connection, and its password, are
 // forgotten.
 func SSHDeleteMenu(id, name string, x, y int) Menu {
-	return Menu{Title: "delete " + name + "?", SSH: id, X: x, Y: y, Items: []MenuItem{
-		{Label: "yes, delete it", Action: MenuSSHDeleteYes},
-		{Label: "no", Action: MenuSSHKeep},
+	return Menu{Title: i18n.T("delete ") + name + "?", SSH: id, X: x, Y: y, Items: []MenuItem{
+		{Label: i18n.T("yes, delete it"), Action: MenuSSHDeleteYes},
+		{Label: i18n.T("no"), Action: MenuSSHKeep},
 	}}
 }
 
 // SSHGroupMenu is what a right-click on an SSH group offers.
 func SSHGroupMenu(group string, folded bool, x, y int) Menu {
-	fold := "fold"
+	fold := i18n.T("fold")
 	if folded {
-		fold = "unfold"
+		fold = i18n.T("unfold")
 	}
 	return Menu{Title: group, Group: group, X: x, Y: y, Items: []MenuItem{
 		{Label: fold, Action: MenuSSHFold},
-		{Label: "new connection here...", Action: MenuSSHNew},
-		{Label: "rename group...", Action: MenuSSHRenameGroup},
-		{Label: "delete group", Action: MenuSSHDeleteGroup},
+		{Label: i18n.T("new connection here..."), Action: MenuSSHNew},
+		{Label: i18n.T("rename group..."), Action: MenuSSHRenameGroup},
+		{Label: i18n.T("delete group"), Action: MenuSSHDeleteGroup},
 	}}
 }
 
 // SSHNewMenu is what the ssh list's "new" offers: a connection, or a group
 // to put connections in — a folder made first, as in Ásbrú.
 func SSHNewMenu(x, y int) Menu {
-	return Menu{Title: "new", X: x, Y: y, Items: []MenuItem{
-		{Label: "new connection...", Action: MenuSSHNew},
-		{Label: "new group...", Action: MenuSSHNewGroup},
-		{Label: "side by side...", Action: MenuSideBySide},
+	return Menu{Title: i18n.T("new"), X: x, Y: y, Items: []MenuItem{
+		{Label: i18n.T("new connection..."), Action: MenuSSHNew},
+		{Label: i18n.T("new group..."), Action: MenuSSHNewGroup},
+		{Label: i18n.T("side by side..."), Action: MenuSideBySide},
 	}}
 }
 
@@ -295,10 +296,10 @@ func SSHNewMenu(x, y int) Menu {
 // elsewhere brought beside the pane in view. It was a space at once; the
 // owner asked for "side by side..." there, where new things are made.
 func NewSpaceMenu(x, y int) Menu {
-	return Menu{Title: "new", X: x, Y: y, Items: []MenuItem{
-		{Label: "new space", Action: MenuNewSpace},
-		{Label: "new agent...", Action: MenuGroupAgent},
-		{Label: "side by side...", Action: MenuSideBySide},
+	return Menu{Title: i18n.T("new"), X: x, Y: y, Items: []MenuItem{
+		{Label: i18n.T("new space"), Action: MenuNewSpace},
+		{Label: i18n.T("new agent..."), Action: MenuGroupAgent},
+		{Label: i18n.T("side by side..."), Action: MenuSideBySide},
 	}}
 }
 
@@ -380,35 +381,35 @@ func drawMenu(dst *vt.Grid, m Menu, theme Theme) {
 // A pane running an agent also offers to hand its task to another agent.
 func PaneMenu(pane uint64, x, y int, closable, agent bool) Menu {
 	items := []MenuItem{
-		{Label: "split right", Action: MenuSplitRight},
-		{Label: "split down", Action: MenuSplitDown},
-		{Label: "side by side...", Action: MenuSideBySide},
-		{Label: "zoom", Action: MenuZoom},
-		{Label: "rename pane", Action: MenuRenamePane},
-		{Label: "rename tab", Action: MenuRename},
-		{Label: "files panel", Action: MenuFiles},
+		{Label: i18n.T("split right"), Action: MenuSplitRight},
+		{Label: i18n.T("split down"), Action: MenuSplitDown},
+		{Label: i18n.T("side by side..."), Action: MenuSideBySide},
+		{Label: i18n.T("zoom"), Action: MenuZoom},
+		{Label: i18n.T("rename pane"), Action: MenuRenamePane},
+		{Label: i18n.T("rename tab"), Action: MenuRename},
+		{Label: i18n.T("files panel"), Action: MenuFiles},
 	}
 	if agent {
-		items = append(items, MenuItem{Label: "continue in...", Action: MenuContinueIn})
+		items = append(items, MenuItem{Label: i18n.T("continue in..."), Action: MenuContinueIn})
 	}
 	if closable {
 		// Only a pane that shares its tab: one alone has a tab of its own.
-		items = append(items, MenuItem{Label: "send to new tab", Action: MenuSendToTab},
-			MenuItem{Label: "close pane", Action: MenuClose})
+		items = append(items, MenuItem{Label: i18n.T("send to new tab"), Action: MenuSendToTab},
+			MenuItem{Label: i18n.T("close pane"), Action: MenuClose})
 	}
-	return Menu{Title: "pane", Items: items, X: x, Y: y, Pane: pane}
+	return Menu{Title: i18n.T("pane"), Items: items, X: x, Y: y, Pane: pane}
 }
 
 // TabMenu is what a right-click on the tab bar offers.
 func TabMenu(tab uint64, x, y int) Menu {
 	return Menu{
-		Title: "tab",
+		Title: i18n.T("tab"),
 		Items: []MenuItem{
-			{Label: "new tab", Action: MenuNewTab},
-			{Label: "rename", Action: MenuRename},
-			{Label: "move left", Action: MenuMoveBack},
-			{Label: "move right", Action: MenuMoveOn},
-			{Label: "close tab", Action: MenuClose},
+			{Label: i18n.T("new tab"), Action: MenuNewTab},
+			{Label: i18n.T("rename"), Action: MenuRename},
+			{Label: i18n.T("move left"), Action: MenuMoveBack},
+			{Label: i18n.T("move right"), Action: MenuMoveOn},
+			{Label: i18n.T("close tab"), Action: MenuClose},
 		},
 		X: x, Y: y, Tab: tab,
 	}
@@ -419,23 +420,23 @@ func TabMenu(tab uint64, x, y int) Menu {
 // can be seen, and moving into one only once there is one to move into.
 func SpaceMenu(workspace uint64, groups bool, x, y int) Menu {
 	items := []MenuItem{
-		{Label: "new space", Action: MenuNewSpace},
-		{Label: "new tab", Action: MenuNewTab},
-		{Label: "rename", Action: MenuRename},
-		{Label: "new group...", Action: MenuGroup},
+		{Label: i18n.T("new space"), Action: MenuNewSpace},
+		{Label: i18n.T("new tab"), Action: MenuNewTab},
+		{Label: i18n.T("rename"), Action: MenuRename},
+		{Label: i18n.T("new group..."), Action: MenuGroup},
 	}
 	if groups {
-		items = append(items, MenuItem{Label: "move to group...", Action: MenuMoveToGroup})
+		items = append(items, MenuItem{Label: i18n.T("move to group..."), Action: MenuMoveToGroup})
 	}
 	return Menu{
-		Title: "space",
+		Title: i18n.T("space"),
 		Items: append(items, []MenuItem{
-			{Label: "new worktree...", Action: MenuNewWorktree},
-			{Label: "open worktree...", Action: MenuOpenWorktree},
-			{Label: "remove worktree", Action: MenuRemoveWorktree},
-			{Label: "move up", Action: MenuMoveBack},
-			{Label: "move down", Action: MenuMoveOn},
-			{Label: "close space", Action: MenuClose},
+			{Label: i18n.T("new worktree..."), Action: MenuNewWorktree},
+			{Label: i18n.T("open worktree..."), Action: MenuOpenWorktree},
+			{Label: i18n.T("remove worktree"), Action: MenuRemoveWorktree},
+			{Label: i18n.T("move up"), Action: MenuMoveBack},
+			{Label: i18n.T("move down"), Action: MenuMoveOn},
+			{Label: i18n.T("close space"), Action: MenuClose},
 		}...),
 		X: x, Y: y, Workspace: workspace,
 	}
@@ -452,11 +453,11 @@ func GroupPickMenu(workspace uint64, current string, groups []string, x, y int) 
 			items = append(items, MenuItem{Label: g, Action: MenuPickGroup, Arg: g})
 		}
 	}
-	items = append(items, MenuItem{Label: "new group...", Action: MenuGroup})
+	items = append(items, MenuItem{Label: i18n.T("new group..."), Action: MenuGroup})
 	if current != "" {
-		items = append(items, MenuItem{Label: "remove from group", Action: MenuPickGroup})
+		items = append(items, MenuItem{Label: i18n.T("remove from group"), Action: MenuPickGroup})
 	}
-	return Menu{Title: "move to group", Items: items, X: x, Y: y, Workspace: workspace}
+	return Menu{Title: i18n.T("move to group"), Items: items, X: x, Y: y, Workspace: workspace}
 }
 
 // GroupMenu is what a right-click on a group heading offers.
@@ -468,38 +469,38 @@ func GroupPickMenu(workspace uint64, current string, groups []string, x, y int) 
 // on the status line, or empty when none is set: the item that sets it says
 // which it is now, so finding out does not mean opening the prompt.
 func GroupMenu(group string, folded bool, folder string, x, y int) Menu {
-	fold := "fold"
+	fold := i18n.T("fold")
 	if folded {
-		fold = "unfold"
+		fold = i18n.T("unfold")
 	}
 	items := []MenuItem{
 		{Label: fold, Action: MenuFold},
-		{Label: "new space here", Action: MenuNewSpace},
-		{Label: "new agent here...", Action: MenuGroupAgent},
+		{Label: i18n.T("new space here"), Action: MenuNewSpace},
+		{Label: i18n.T("new agent here..."), Action: MenuGroupAgent},
 	}
 	if folder == "" {
-		items = append(items, MenuItem{Label: "set folder...", Action: MenuGroupDir})
+		items = append(items, MenuItem{Label: i18n.T("set folder..."), Action: MenuGroupDir})
 	} else {
 		items = append(items,
-			MenuItem{Label: "folder: " + folder, Action: MenuGroupDir},
-			MenuItem{Label: "clear folder", Action: MenuGroupDirClear})
+			MenuItem{Label: i18n.T("folder: ") + folder, Action: MenuGroupDir},
+			MenuItem{Label: i18n.T("clear folder"), Action: MenuGroupDirClear})
 	}
 	items = append(items,
-		MenuItem{Label: "rename group", Action: MenuRename},
-		MenuItem{Label: "delete group", Action: MenuClose})
-	return Menu{Title: "group", Items: items, X: x, Y: y, Group: group}
+		MenuItem{Label: i18n.T("rename group"), Action: MenuRename},
+		MenuItem{Label: i18n.T("delete group"), Action: MenuClose})
+	return Menu{Title: i18n.T("group"), Items: items, X: x, Y: y, Group: group}
 }
 
 // AgentMenu is what a right-click on an agent row offers. It acts on the
 // pane the agent is running in, which is the only thing there is to act on.
 func AgentMenu(pane, tab, workspace uint64, x, y int) Menu {
 	return Menu{
-		Title: "agent",
+		Title: i18n.T("agent"),
 		Items: []MenuItem{
-			{Label: "go to", Action: MenuGoTo},
-			{Label: "continue in...", Action: MenuContinueIn},
-			{Label: "rename tab", Action: MenuRename},
-			{Label: "close pane", Action: MenuClose},
+			{Label: i18n.T("go to"), Action: MenuGoTo},
+			{Label: i18n.T("continue in..."), Action: MenuContinueIn},
+			{Label: i18n.T("rename tab"), Action: MenuRename},
+			{Label: i18n.T("close pane"), Action: MenuClose},
 		},
 		X: x, Y: y, Pane: pane, Tab: tab, Workspace: workspace,
 	}
@@ -566,9 +567,9 @@ func AccountsMenu(github []GitHubAccount, agents []AgentAccounts, x, y int) Menu
 		items = append(items, MenuItem{Label: mark(a.Active, a.Login), Action: MenuGitHubSwitch, Arg: a.Login})
 	}
 	if len(github) == 0 {
-		items = append(items, MenuItem{Label: "  not signed in"})
+		items = append(items, MenuItem{Label: i18n.T("  not signed in")})
 	}
-	items = append(items, MenuItem{Label: "  + sign in to another...", Action: MenuGitHub})
+	items = append(items, MenuItem{Label: i18n.T("  + sign in to another..."), Action: MenuGitHub})
 	for _, ag := range agents {
 		org := func(name string) string {
 			if o := ag.Orgs[name]; o != "" {
@@ -577,17 +578,17 @@ func AccountsMenu(github []GitHubAccount, agents []AgentAccounts, x, y int) Menu
 			return ""
 		}
 		items = append(items, MenuItem{Label: ag.Name})
-		items = append(items, MenuItem{Label: mark(ag.Default == "", "own login"+org("")), Action: MenuDefaultAccount, Arg: ag.ID})
+		items = append(items, MenuItem{Label: mark(ag.Default == "", i18n.T("own login")+org("")), Action: MenuDefaultAccount, Arg: ag.ID})
 		for _, acc := range ag.Accounts {
 			arg := AgentChoiceArg(AgentChoice{ID: ag.ID, Account: acc})
 			items = append(items,
 				MenuItem{Label: mark(ag.Default == acc, acc+org(acc)), Action: MenuDefaultAccount, Arg: arg},
-				MenuItem{Label: "      rename " + acc + "...", Action: MenuRenameAccount, Arg: arg},
-				MenuItem{Label: "      remove " + acc + "...", Action: MenuRemoveAccount, Arg: arg})
+				MenuItem{Label: i18n.T("      rename ") + acc + "...", Action: MenuRenameAccount, Arg: arg},
+				MenuItem{Label: i18n.T("      remove ") + acc + "...", Action: MenuRemoveAccount, Arg: arg})
 		}
-		items = append(items, MenuItem{Label: "  + new account...", Action: MenuAddAccount, Arg: ag.ID})
+		items = append(items, MenuItem{Label: i18n.T("  + new account..."), Action: MenuAddAccount, Arg: ag.ID})
 	}
-	return Menu{Title: "accounts", Items: items, X: x, Y: y}
+	return Menu{Title: i18n.T("accounts"), Items: items, X: x, Y: y}
 }
 
 // GroupAgentMenu lists the agents that can be started in a group: each one
@@ -603,12 +604,12 @@ func GroupAgentMenu(group string, agents []AgentChoice, x, y int) Menu {
 	}
 	for _, a := range agents {
 		if a.Account == "" && a.CanAddAccount {
-			items = append(items, MenuItem{Label: "+ account for " + a.Name + "...", Action: MenuAddAccount, Arg: a.ID})
+			items = append(items, MenuItem{Label: i18n.T("+ account for ") + a.Name + "...", Action: MenuAddAccount, Arg: a.ID})
 		}
 	}
-	title := "start in " + group
+	title := i18n.T("start in ") + group
 	if group == "" {
-		title = "new agent"
+		title = i18n.T("new agent")
 	}
 	return Menu{Title: title, Items: items, X: x, Y: y, Group: group}
 }
@@ -620,5 +621,5 @@ func ContinueMenu(pane uint64, conversation string, agents []string, x, y int) M
 	for _, a := range agents {
 		items = append(items, MenuItem{Label: a, Action: MenuContinueWith, Arg: a})
 	}
-	return Menu{Title: "continue in", Items: items, X: x, Y: y, Pane: pane, Conversation: conversation}
+	return Menu{Title: i18n.T("continue in"), Items: items, X: x, Y: y, Pane: pane, Conversation: conversation}
 }

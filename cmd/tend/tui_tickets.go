@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -8,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/auth-com-br/tend/internal/config"
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/keyring"
 	"github.com/auth-com-br/tend/internal/tickets"
 	"github.com/auth-com-br/tend/internal/ui"
@@ -190,7 +192,7 @@ func (t *tui) readTicketTokens() {
 		}
 		t.mu.Unlock()
 		if err != nil {
-			t.ticketsSay("the keyring did not give the token for " + strings.TrimPrefix(name, "tickets:") + "; add the account again")
+			t.ticketsSay(i18n.T("the keyring did not give the token for ") + strings.TrimPrefix(name, "tickets:") + i18n.T("; add the account again"))
 		}
 	}
 }
@@ -371,7 +373,7 @@ func (t *tui) openTicket() {
 		}
 		v.Detail.Loading = false
 		if err != nil {
-			v.Message = "could not read the ticket: " + err.Error()
+			v.Message = i18n.T("could not read the ticket: ") + err.Error()
 			return
 		}
 		d.Ref, d.Key = item.Ref, item.Key
@@ -395,7 +397,7 @@ func (t *tui) ticketDetail() (tickets.Detail, error) {
 	}
 	t.mu.Unlock()
 	if !ok || c == nil {
-		return tickets.Detail{}, fmt.Errorf("no ticket chosen")
+		return tickets.Detail{}, errors.New(i18n.T("no ticket chosen"))
 	}
 	if d != nil {
 		return *d, nil
@@ -414,7 +416,7 @@ func (t *tui) fixTicket() {
 	t.mu.Lock()
 	pane := t.ticketState.pane
 	t.mu.Unlock()
-	t.ticketsSay("reading the ticket…")
+	t.ticketsSay(i18n.T("reading the ticket…"))
 	go func() {
 		d, err := t.ticketDetail()
 		if err != nil {
@@ -426,12 +428,12 @@ func (t *tui) fixTicket() {
 			err = t.client.ContextSend(pane, []uint64{item.ID})
 		}
 		if err != nil {
-			t.ticketsSay("could not hand it over: " + err.Error())
+			t.ticketsSay(i18n.T("could not hand it over: ") + err.Error())
 			return
 		}
 		t.closeTickets()
 		_ = t.jumpToPane(pane)
-		t.setMessage(d.Key+" typed into the pane — read it over and press enter to send", false)
+		t.setMessage(d.Key+i18n.T(" typed into the pane — read it over and press enter to send"), false)
 	}()
 }
 
@@ -443,7 +445,7 @@ func (t *tui) fixTicketInWorktree() {
 	session := t.session
 	agentName := t.agentForLocked(t.ticketState.pane)
 	t.mu.Unlock()
-	t.ticketsSay("making a worktree…")
+	t.ticketsSay(i18n.T("making a worktree…"))
 	go func() {
 		d, err := t.ticketDetail()
 		if err != nil {
@@ -476,19 +478,19 @@ func (t *tui) markTicketDone() {
 	if !ok || c == nil {
 		return
 	}
-	t.ticketsSay("asking the tracker…")
+	t.ticketsSay(i18n.T("asking the tracker…"))
 	go func() {
 		if err := c.Close(item.Ref); err != nil {
-			t.ticketsSay("the tracker said: " + err.Error())
+			t.ticketsSay(i18n.T("the tracker said: ") + err.Error())
 			return
 		}
 		t.mu.Lock()
 		if v := t.tickets; v != nil && v.Detail != nil {
 			v.Detail.Done = true
-			v.Detail.State = "done"
+			v.Detail.State = i18n.In("state", "done")
 		}
 		t.mu.Unlock()
-		t.ticketsSay(item.Key + " is done")
+		t.ticketsSay(item.Key + i18n.T(" is done"))
 		t.reloadTickets()
 	}()
 }
@@ -520,10 +522,10 @@ func (t *tui) sendTicketComment() {
 				if v.Input != nil {
 					v.Input.Sending = false // what was written stays, to send again
 				}
-				v.Message = "the tracker said: " + err.Error()
+				v.Message = i18n.T("the tracker said: ") + err.Error()
 			} else {
 				v.Input = nil
-				v.Message = "commented on " + item.Key
+				v.Message = i18n.T("commented on ") + item.Key
 			}
 		}
 		t.dirty = true
@@ -537,7 +539,7 @@ func (t *tui) sendTicketComment() {
 				// Read again to show the comment; what was said about it
 				// comes after, or the ticket's address would cover it.
 				t.openTicket()
-				t.ticketsSay("commented on " + item.Key)
+				t.ticketsSay(i18n.T("commented on ") + item.Key)
 			}
 		}
 	}()
@@ -550,7 +552,7 @@ func (t *tui) openTicketInBrowser() {
 	if !ok || item.URL == "" {
 		return
 	}
-	message := "opened " + item.URL
+	message := i18n.T("opened ") + item.URL
 	if err := openURL(item.URL); err != nil {
 		message = item.URL + " — " + err.Error()
 	}
@@ -576,7 +578,7 @@ func (t *tui) useTicketSource(i int) {
 	t.mu.Unlock()
 	go func() {
 		if err := config.Set("tickets", "source", config.Quote(name)); err != nil {
-			t.ticketsSay("showing " + name + ", but it could not be remembered: " + err.Error())
+			t.ticketsSay(i18n.T("showing ") + name + i18n.T(", but it could not be remembered: ") + err.Error())
 		}
 	}()
 	go t.loadTicketScopes()
@@ -592,7 +594,7 @@ func (t *tui) toggleTicketLink() {
 	scope := t.shownTicketScopeLocked()
 	if root == "" || !ok {
 		t.mu.Unlock()
-		t.ticketsSay("no project folder is known for this pane")
+		t.ticketsSay(i18n.T("no project folder is known for this pane"))
 		return
 	}
 	p, tied := src.Projects[root]
@@ -624,7 +626,7 @@ func (t *tui) toggleTicketLink() {
 	go func() {
 		for _, w := range writes {
 			if err := config.Set("tickets.sources."+w.name, "projects", config.InlineTable(w.table)); err != nil {
-				t.ticketsSay("could not tie the folder: " + err.Error())
+				t.ticketsSay(i18n.T("could not tie the folder: ") + err.Error())
 				return
 			}
 			t.mu.Lock()
@@ -634,9 +636,9 @@ func (t *tui) toggleTicketLink() {
 			}
 			t.mu.Unlock()
 		}
-		message := filepath.Base(root) + " now opens on " + src.Name
+		message := filepath.Base(root) + i18n.T(" now opens on ") + src.Name
 		if untie {
-			message = filepath.Base(root) + " no longer opens on " + src.Name
+			message = filepath.Base(root) + i18n.T(" no longer opens on ") + src.Name
 		}
 		t.mu.Lock()
 		t.showTicketLinkLocked()
@@ -675,7 +677,7 @@ func (t *tui) openTicketsManage() {
 		return
 	}
 	_, at, _ := t.ticketSourceLocked()
-	v.Manage = &ui.ErrorsManage{Title: "tracker accounts", Subtitle: "the accounts kept; the panel shows one at a time", Cursor: at}
+	v.Manage = &ui.ErrorsManage{Title: i18n.T("tracker accounts"), Subtitle: i18n.T("the accounts kept; the panel shows one at a time"), Cursor: at}
 	t.showTicketSourceLocked()
 	t.dirty = true
 	t.mu.Unlock()
@@ -742,7 +744,7 @@ func (t *tui) removeTicketSource(src config.NamedTicketSource) {
 		v := t.tickets
 		if err != nil {
 			if v != nil && v.Manage != nil {
-				v.Manage.Message = "could not remove it: " + err.Error()
+				v.Manage.Message = i18n.T("could not remove it: ") + err.Error()
 			}
 			t.dirty = true
 			t.mu.Unlock()
@@ -755,7 +757,7 @@ func (t *tui) removeTicketSource(src config.NamedTicketSource) {
 			if len(t.config.TicketSources()) == 0 {
 				v.Manage = nil
 			} else if v.Manage != nil {
-				v.Manage.Message = "removed " + src.Name
+				v.Manage.Message = i18n.T("removed ") + src.Name
 			}
 		}
 		if shown {
@@ -769,7 +771,7 @@ func (t *tui) removeTicketSource(src config.NamedTicketSource) {
 		if v := t.tickets; v != nil {
 			t.showTicketSourceLocked()
 			if !v.Connected {
-				v.Tickets, v.Scopes, v.Message = nil, nil, "removed "+src.Name+"; no account is kept"
+				v.Tickets, v.Scopes, v.Message = nil, nil, i18n.T("removed ")+src.Name+i18n.T("; no account is kept")
 			}
 		}
 		t.dirty = true
@@ -891,14 +893,14 @@ func (t *tui) saveTicketsConnect() {
 		acct.URL = strings.TrimRight(strings.TrimSpace(c.URL), "/")
 		acct.Email = strings.TrimSpace(c.Email)
 		if acct.URL == "" || acct.URL == "https:" || acct.URL == "http:" {
-			c.Error = "Jira needs its site's address"
+			c.Error = i18n.T("Jira needs its site's address")
 			t.dirty = true
 			t.mu.Unlock()
 			return
 		}
 	}
 	if acct.Token == "" {
-		c.Error = "a token, please"
+		c.Error = i18n.T("a token, please")
 		t.dirty = true
 		t.mu.Unlock()
 		return
@@ -971,7 +973,7 @@ func (t *tui) saveTicketsConnect() {
 		}
 		t.mu.Unlock()
 		t.useTicketSource(at)
-		t.ticketsSay("connected to " + kind + " as " + who)
+		t.ticketsSay(i18n.T("connected to ") + kind + i18n.T(" as ") + who)
 	}()
 }
 

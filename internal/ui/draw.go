@@ -15,6 +15,7 @@ import (
 	"github.com/mattn/go-runewidth"
 
 	"github.com/auth-com-br/tend/internal/config"
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/vt"
 )
 
@@ -1018,7 +1019,7 @@ func drawPaneTitle(dst *vt.Grid, p Pane, style vt.Style, theme Theme) {
 		label = p.Command
 	}
 	if label == "" {
-		label = "pane"
+		label = i18n.T("pane")
 	}
 
 	prefix := " " + itoa(p.ID) + " "
@@ -1041,7 +1042,7 @@ func drawPaneTitle(dst *vt.Grid, p Pane, style vt.Style, theme Theme) {
 
 func stateMarker(state string, running bool) string {
 	if !running {
-		return "exited "
+		return i18n.T("exited ")
 	}
 	switch state {
 	case "working":
@@ -1112,7 +1113,7 @@ func statusAccountsZone(f Frame, cols int) (from, to int, ok bool) {
 	}
 	right := cols
 	if f.UpdateReady && cols > 40 {
-		right -= len(" update ready") + 1
+		right -= runewidth.StringWidth(i18n.T(" update ready")) + 1
 	}
 	w := runewidth.StringWidth(" " + f.Accounts + " ")
 	if w > right/2 {
@@ -1129,7 +1130,7 @@ func statusLogZone(f Frame, cols int) (from, to int, ok bool) {
 	}
 	right := cols
 	if f.UpdateReady && cols > 40 {
-		right -= len(" update ready") + 1
+		right -= runewidth.StringWidth(i18n.T(" update ready")) + 1
 	}
 	if from, _, ok := statusAccountsZone(f, cols); ok {
 		right = from
@@ -1143,9 +1144,9 @@ func statusLogLabel(f Frame) string {
 		return " " + f.BottomToggle + " "
 	}
 	if f.LogOpen {
-		return " ▾ log "
+		return i18n.T(" ▾ log ")
 	}
-	return " ▴ log "
+	return i18n.T(" ▴ log ")
 }
 
 // statusTurnZone is where the button that turns the bottom pane into the
@@ -1226,8 +1227,8 @@ func drawStatus(dst *vt.Grid, f Frame, theme Theme) {
 	x := 0
 	// herdr's mode bar keeps "update ready" at its right end, thirteen
 	// cells the rest of the bar stops short of.
-	if ready := " update ready"; f.UpdateReady && dst.Cols() > 40 {
-		limit -= len(ready) + 1
+	if ready := i18n.T(" update ready"); f.UpdateReady && dst.Cols() > 40 {
+		limit -= runewidth.StringWidth(ready) + 1
 		writeString(dst, limit, y, ready, theme.StatusUpdate, dst.Cols())
 	}
 	if from, to, ok := statusAccountsZone(f, dst.Cols()); ok {
@@ -1248,16 +1249,16 @@ func drawStatus(dst *vt.Grid, f Frame, theme Theme) {
 	}
 
 	if f.Offline {
-		x = writeString(dst, x, y, " OFFLINE ", theme.StatusAlert, limit)
+		x = writeString(dst, x, y, i18n.T(" OFFLINE "), theme.StatusAlert, limit)
 	}
 	if f.Prefix {
-		x = writeString(dst, x, y, " PREFIX ", theme.StatusAlert, limit)
+		x = writeString(dst, x, y, i18n.T(" PREFIX "), theme.StatusAlert, limit)
 	}
 	if f.Navigating {
-		x = writeString(dst, x, y, " NAVIGATE ", theme.StatusKey, limit)
+		x = writeString(dst, x, y, i18n.T(" NAVIGATE "), theme.StatusKey, limit)
 	}
 	if f.Waiting > 0 {
-		x = writeString(dst, x, y, " "+itoa(uint64(f.Waiting))+" waiting ", theme.StatusAlert, limit)
+		x = writeString(dst, x, y, " "+itoa(uint64(f.Waiting))+i18n.T(" waiting "), theme.StatusAlert, limit)
 	}
 
 	left := " " + f.Session
@@ -1268,15 +1269,15 @@ func drawStatus(dst *vt.Grid, f Frame, theme Theme) {
 		left += " · " + f.Tab
 	}
 	if f.Zoomed {
-		left += " · zoom"
+		left += " · " + i18n.T("zoom")
 	}
 	if f.Resize {
-		left += " · resize (hjkl, esc)"
+		left += " · " + i18n.T("resize (hjkl, esc)")
 	}
 	if f.Copy {
-		left += " · copy " + itoa(uint64(f.Scroll)) + "/" + itoa(uint64(f.ScrollDepth))
+		left += " · " + i18n.In("state", "copy") + " " + itoa(uint64(f.Scroll)) + "/" + itoa(uint64(f.ScrollDepth))
 	} else if f.Scroll > 0 {
-		left += " · scroll " + itoa(uint64(f.Scroll)) + "/" + itoa(uint64(f.ScrollDepth))
+		left += " · " + i18n.T("scroll") + " " + itoa(uint64(f.Scroll)) + "/" + itoa(uint64(f.ScrollDepth))
 	}
 	x = writeString(dst, x, y, left+"  ", theme.StatusKey, limit)
 

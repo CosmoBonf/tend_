@@ -7,6 +7,7 @@ import (
 
 	"github.com/mattn/go-runewidth"
 
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/vt"
 )
 
@@ -143,36 +144,36 @@ func issueButtons(v *IssuesView) []IssueButton {
 	}
 	if v.PullRequests && v.Detail == nil {
 		return []IssueButton{
-			{ID: IssueButtonOpen, Label: "[ Open ]"},
-			{ID: IssueButtonBrowser, Label: "[ In browser ]"},
-			{ID: IssueButtonClose, Label: "[ Close ]"},
+			{ID: IssueButtonOpen, Label: i18n.T("[ Open ]")},
+			{ID: IssueButtonBrowser, Label: i18n.T("[ In browser ]")},
+			{ID: IssueButtonClose, Label: i18n.T("[ Close ]")},
 		}
 	}
 	if v.Detail != nil {
-		state := "[ Close issue ]"
+		state := i18n.T("[ Close issue ]")
 		if v.Detail.State == "closed" {
-			state = "[ Reopen ]"
+			state = i18n.T("[ Reopen ]")
 		}
 		return []IssueButton{
-			{ID: IssueButtonBack, Label: "[ Back ]"},
-			{ID: IssueButtonStart, Label: "[ Start work ]"},
-			{ID: IssueButtonComment, Label: "[ Comment ]"},
+			{ID: IssueButtonBack, Label: i18n.T("[ Back ]")},
+			{ID: IssueButtonStart, Label: i18n.T("[ Start work ]")},
+			{ID: IssueButtonComment, Label: i18n.T("[ Comment ]")},
 			{ID: IssueButtonState, Label: state},
-			{ID: IssueButtonBrowser, Label: "[ In browser ]"},
-			{ID: IssueButtonClose, Label: "[ Close ]"},
+			{ID: IssueButtonBrowser, Label: i18n.T("[ In browser ]")},
+			{ID: IssueButtonClose, Label: i18n.T("[ Close ]")},
 		}
 	}
-	state := IssueButton{ID: IssueButtonState, Label: "[ Close issue ]"}
+	state := IssueButton{ID: IssueButtonState, Label: i18n.T("[ Close issue ]")}
 	if v.Cursor < len(v.Issues) && v.Issues[v.Cursor].State == "closed" {
-		state = IssueButton{ID: IssueButtonState, Label: "[ Reopen ]"}
+		state = IssueButton{ID: IssueButtonState, Label: i18n.T("[ Reopen ]")}
 	}
 	return []IssueButton{
-		{ID: IssueButtonOpen, Label: "[ Open ]"},
-		{ID: IssueButtonStart, Label: "[ Start work ]"},
-		{ID: IssueButtonNew, Label: "[ New issue ]"},
+		{ID: IssueButtonOpen, Label: i18n.T("[ Open ]")},
+		{ID: IssueButtonStart, Label: i18n.T("[ Start work ]")},
+		{ID: IssueButtonNew, Label: i18n.T("[ New issue ]")},
 		state,
-		{ID: IssueButtonBrowser, Label: "[ In browser ]"},
-		{ID: IssueButtonClose, Label: "[ Close ]"},
+		{ID: IssueButtonBrowser, Label: i18n.T("[ In browser ]")},
+		{ID: IssueButtonClose, Label: i18n.T("[ Close ]")},
 	}
 }
 
@@ -229,18 +230,18 @@ func IssuesLayout(v *IssuesView, cols, rows int) IssuesGeometry {
 	off := 0
 	if len(v.Scopes) > 0 && v.Detail == nil && v.PR == nil {
 		off = 1
-		g.ScopeChips, _, _ = layoutChips(box.X+2+runewidth.StringWidth("repository "), box.X+box.Cols-2, box.Y+2, v.Scopes, v.Scope)
+		g.ScopeChips, _, _ = layoutChips(box.X+2+runewidth.StringWidth(i18n.T("repository ")), box.X+box.Cols-2, box.Y+2, v.Scopes, v.Scope)
 	}
 	x := box.X + 2
 	for _, name := range v.Filters {
-		label := " " + name + " "
+		label := " " + i18n.In("state", name) + " "
 		r := Rect{X: x, Y: box.Y + 2 + off, Cols: runewidth.StringWidth(label), Rows: 1}
 		g.Filters = append(g.Filters, r)
 		x += r.Cols + 1
 	}
 	mx := box.X + box.Cols - 2
 	for i := len(issueModes) - 1; i >= 0; i-- {
-		w := runewidth.StringWidth(issueModes[i])
+		w := runewidth.StringWidth(i18n.T(issueModes[i]))
 		mx -= w
 		g.Modes[i] = Rect{X: mx, Y: box.Y + 2 + off, Cols: w, Rows: 1}
 		mx--
@@ -376,7 +377,7 @@ func issueBody(v *IssuesView, width int, theme Theme) []notesLine {
 	if len(d.Linked) > 0 {
 		// Its pull requests first: whether the work on it is done is the
 		// question an issue is opened to answer.
-		out = append(out, notesLine{spans: []notesSpan{{" PULL REQUESTS", theme.NotesAccent}, {"  p opens the first", theme.NotesSub}}, fill: theme.Notes})
+		out = append(out, notesLine{spans: []notesSpan{{i18n.T(" PULL REQUESTS"), theme.NotesAccent}, {i18n.T("  p opens the first"), theme.NotesSub}}, fill: theme.Notes})
 		for _, p := range d.Linked {
 			out = append(out, notesLine{spans: append([]notesSpan{{" ", theme.Notes}}, prLineSpans(p, theme)...), fill: theme.Notes})
 		}
@@ -392,7 +393,7 @@ func threadLines(v *IssuesView, text string, thread []IssueComment, width int, t
 	var out []notesLine
 	body := strings.TrimSpace(hideComments(text))
 	if body == "" {
-		out = append(out, notesLine{spans: []notesSpan{{" no description", theme.NotesSub}}, fill: theme.Notes})
+		out = append(out, notesLine{spans: []notesSpan{{i18n.T(" no description"), theme.NotesSub}}, fill: theme.Notes})
 	} else {
 		out = append(out, markdownLines(body, width, theme)...)
 	}
@@ -436,9 +437,9 @@ func drawIssues(dst *vt.Grid, v *IssuesView, theme Theme) {
 		return
 	}
 	right := box.X + box.Cols - 1
-	title := "GITHUB ISSUES"
+	title := i18n.T("GITHUB ISSUES")
 	if v.PullRequests || v.PR != nil {
-		title = "GITHUB PULL REQUESTS"
+		title = i18n.T("GITHUB PULL REQUESTS")
 	}
 	switch {
 	case v.Repo != "":
@@ -458,20 +459,20 @@ func drawIssues(dst *vt.Grid, v *IssuesView, theme Theme) {
 		drawIssueDetail(dst, v, g, theme)
 		return
 	}
-	drawChips(dst, box.X+2, "repository", g.ScopeChips, v.Scopes, v.Scope, theme, right)
+	drawChips(dst, box.X+2, i18n.T("repository"), g.ScopeChips, v.Scopes, v.Scope, theme, right)
 	for i, r := range g.Modes {
 		style := theme.NotesSub
 		if (i == 1) == v.PullRequests {
 			style = withBold(theme.NotesAccent)
 		}
-		writeString(dst, r.X, r.Y, issueModes[i], style, right)
+		writeString(dst, r.X, r.Y, i18n.T(issueModes[i]), style, right)
 	}
 	if v.PullRequests {
 		drawPRList(dst, v, g, theme)
 		return
 	}
 	if v.Total > 0 || len(v.Issues) > 0 {
-		count := fmt.Sprintf("%d of %d", len(v.Issues), v.Total)
+		count := fmt.Sprintf(i18n.T("%d of %d"), len(v.Issues), v.Total)
 		writeString(dst, right-1-runewidth.StringWidth(count), box.Y+1, count, theme.NotesSub, right)
 	}
 	drawIssueSearchAndFilters(dst, v, g, theme)
@@ -491,7 +492,7 @@ func drawIssues(dst *vt.Grid, v *IssuesView, theme Theme) {
 		third = "repository"
 	}
 	for i, name := range []string{"#", "title", third, "author", "age"} {
-		writeString(dst, cols[i], head, name, theme.NotesSub, listEnd)
+		writeString(dst, cols[i], head, i18n.In("column", name), theme.NotesSub, listEnd)
 	}
 	writeString(dst, listEnd-2, head, "💬", theme.NotesSub, listEnd)
 
@@ -499,9 +500,9 @@ func drawIssues(dst *vt.Grid, v *IssuesView, theme Theme) {
 	case v.Error != "":
 		writeString(dst, g.List.X, g.List.Y, truncate(v.Error, g.List.Cols), withBold(theme.Notes), listEnd)
 	case v.Loading && len(v.Issues) == 0:
-		writeString(dst, g.List.X, g.List.Y, "asking GitHub…", theme.NotesSub, listEnd)
+		writeString(dst, g.List.X, g.List.Y, i18n.T("asking GitHub…"), theme.NotesSub, listEnd)
 	case len(v.Issues) == 0:
-		writeString(dst, g.List.X, g.List.Y, "no issues match", theme.NotesSub, listEnd)
+		writeString(dst, g.List.X, g.List.Y, i18n.T("no issues match"), theme.NotesSub, listEnd)
 	}
 	top := clampIssuesScroll(v, g)
 	for line := 0; line < g.List.Rows && top+line < len(v.Issues) && v.Error == ""; line++ {
@@ -540,9 +541,9 @@ func drawIssues(dst *vt.Grid, v *IssuesView, theme Theme) {
 		msg = v.Dir
 	}
 	if v.Loading && len(v.Issues) > 0 {
-		msg = "asking GitHub…"
+		msg = i18n.T("asking GitHub…")
 	}
-	hint := "type to search · tab next filter · ↑↓ move · enter open · ctrl+x close · ctrl+n new issue · ctrl+o in browser · ctrl+r reload · esc"
+	hint := i18n.T("type to search · tab next filter · ↑↓ move · enter open · ctrl+x close · ctrl+n new issue · ctrl+o in browser · ctrl+r reload · esc")
 	switch {
 	case len(v.Scopes) > 0:
 		hint += " · ctrl+t repository"
@@ -560,25 +561,25 @@ func drawIssuesFoot(dst *vt.Grid, v *IssuesView, g IssuesGeometry, msg, hint str
 	right := box.X + box.Cols - 1
 	if v.Compose != nil {
 		drawIssueCompose(dst, v, g, theme)
-		hint = "enter sends · ctrl+j new line · esc cancels"
+		hint = i18n.T("enter sends · ctrl+j new line · esc cancels")
 		if v.Compose.EditTitle {
-			hint = "enter saves · esc cancels"
+			hint = i18n.T("enter saves · esc cancels")
 		}
 		if v.Compose.NewIssue {
-			hint = "tab title/text · enter in the text files it · ctrl+j new line · esc cancels"
+			hint = i18n.T("tab title/text · enter in the text files it · ctrl+j new line · esc cancels")
 		}
 	}
 	switch v.Confirm {
 	case "close":
-		msg, hint = fmt.Sprintf("close #%d %s?", v.Target.Number, truncate(v.Target.Title, 50)), "enter as completed · n as not planned · esc cancels"
+		msg, hint = fmt.Sprintf(i18n.T("close #%d %s?"), v.Target.Number, truncate(v.Target.Title, 50)), i18n.T("enter as completed · n as not planned · esc cancels")
 	case "reopen":
-		msg, hint = fmt.Sprintf("reopen #%d %s?", v.Target.Number, truncate(v.Target.Title, 50)), "enter reopens · esc cancels"
+		msg, hint = fmt.Sprintf(i18n.T("reopen #%d %s?"), v.Target.Number, truncate(v.Target.Title, 50)), i18n.T("enter reopens · esc cancels")
 	case "merge":
-		msg, hint = fmt.Sprintf("merge #%d into %s?", v.PR.Number, v.PR.Base), "s squash · m merge commit · r rebase · esc cancels"
+		msg, hint = fmt.Sprintf(i18n.T("merge #%d into %s?"), v.PR.Number, v.PR.Base), i18n.T("s squash · m merge commit · r rebase · esc cancels")
 	case "closepr":
-		msg, hint = fmt.Sprintf("close #%d without merging?", v.PR.Number), "enter closes · esc cancels"
+		msg, hint = fmt.Sprintf(i18n.T("close #%d without merging?"), v.PR.Number), i18n.T("enter closes · esc cancels")
 	case "reopenpr":
-		msg, hint = fmt.Sprintf("reopen #%d?", v.PR.Number), "enter reopens · esc cancels"
+		msg, hint = fmt.Sprintf(i18n.T("reopen #%d?"), v.PR.Number), i18n.T("enter reopens · esc cancels")
 	}
 	msgY, hintY := box.Y+box.Rows-4, box.Y+box.Rows-3
 	if msg != "" {
@@ -607,29 +608,29 @@ func drawIssueCompose(dst *vt.Grid, v *IssuesView, g IssuesGeometry, theme Theme
 			setCell(dst, x, y, ' ', theme.Notes)
 		}
 	}
-	head := " comment "
+	head := i18n.T(" comment ")
 	if v.Detail != nil {
-		head = fmt.Sprintf(" comment on #%d ", v.Detail.Number)
+		head = fmt.Sprintf(i18n.T(" comment on #%d "), v.Detail.Number)
 	}
 	if v.PR != nil {
-		head = fmt.Sprintf(" comment on #%d ", v.PR.Number)
+		head = fmt.Sprintf(i18n.T(" comment on #%d "), v.PR.Number)
 	}
 	if c.NewIssue {
-		head = " new issue in " + c.Repo + " "
+		head = i18n.T(" new issue in ") + c.Repo + " "
 		if c.Choose {
-			head += "(ctrl+t another) "
+			head += i18n.T("(ctrl+t another) ")
 		}
 	}
 	if c.EditTitle && v.Detail != nil {
-		head = fmt.Sprintf(" title of #%d ", v.Detail.Number)
+		head = fmt.Sprintf(i18n.T(" title of #%d "), v.Detail.Number)
 	}
 	if c.Sending {
-		head += "· sending… "
+		head += i18n.T("· sending… ")
 	}
 	writeString(dst, r.X, r.Y, "──"+head+strings.Repeat("─", max(r.Cols-runewidth.StringWidth(head)-2, 0)), theme.NotesAccent, end)
 	y := r.Y + 1
 	if c.EditTitle {
-		x := writeString(dst, r.X, y, "title ", theme.NotesSub, end)
+		x := writeString(dst, r.X, y, i18n.T("title "), theme.NotesSub, end)
 		x = writeString(dst, x, y, truncateLeft(c.Title, r.Cols-8), withBold(theme.Notes), end)
 		setCell(dst, x, y, ' ', theme.NotesButton)
 		return
@@ -639,7 +640,7 @@ func drawIssueCompose(dst *vt.Grid, v *IssuesView, g IssuesGeometry, theme Theme
 		if !c.InBody {
 			style = withBold(theme.Notes)
 		}
-		x := writeString(dst, r.X, y, "title ", theme.NotesSub, end)
+		x := writeString(dst, r.X, y, i18n.T("title "), theme.NotesSub, end)
 		x = writeString(dst, x, y, truncateLeft(c.Title, r.Cols-8), style, end)
 		if !c.InBody {
 			setCell(dst, x, y, ' ', theme.NotesButton)
@@ -671,7 +672,7 @@ func drawIssueCompose(dst *vt.Grid, v *IssuesView, g IssuesGeometry, theme Theme
 		}
 	}
 	if c.Body == "" && (c.InBody || !c.NewIssue) {
-		writeString(dst, r.X+2, y, "markdown works; it goes as written", theme.NotesSub, end)
+		writeString(dst, r.X+2, y, i18n.T("markdown works; it goes as written"), theme.NotesSub, end)
 	}
 }
 
@@ -689,16 +690,16 @@ func drawIssueDetail(dst *vt.Grid, v *IssuesView, g IssuesGeometry, theme Theme)
 		x = writeString(dst, x, box.Y+2, repoName(d.Repo)+" ", theme.NotesSub, right)
 	}
 	x = writeString(dst, x, box.Y+2, fmt.Sprintf("#%d ", d.Number), withBold(theme.NotesAccent), right)
-	x = writeString(dst, x, box.Y+2, state, stateStyle, right)
+	x = writeString(dst, x, box.Y+2, i18n.In("state", state), stateStyle, right)
 	meta := ""
 	if d.Author != "" {
-		meta = " · opened by " + d.Author
+		meta = i18n.T(" · opened by ") + d.Author
 		if !d.Created.IsZero() {
-			meta += " " + SessionAge(v.Now, d.Created) + " ago"
+			meta += " " + SessionAge(v.Now, d.Created) + i18n.T(" ago")
 		}
 	}
 	if len(d.Assignees) > 0 {
-		meta += " · assigned to " + strings.Join(d.Assignees, ", ")
+		meta += i18n.T(" · assigned to ") + strings.Join(d.Assignees, ", ")
 	}
 	writeString(dst, x, box.Y+2, truncate(meta, right-x-1), theme.NotesSub, right)
 	writeString(dst, box.X+2, box.Y+3, truncate(d.Title, box.Cols-4), withBold(theme.Notes), right)
@@ -707,7 +708,7 @@ func drawIssueDetail(dst *vt.Grid, v *IssuesView, g IssuesGeometry, theme Theme)
 	}
 
 	if d.Loading {
-		writeString(dst, g.Body.X, g.Body.Y, "reading the issue…", theme.NotesSub, g.Body.X+g.Body.Cols)
+		writeString(dst, g.Body.X, g.Body.Y, i18n.T("reading the issue…"), theme.NotesSub, g.Body.X+g.Body.Cols)
 	} else {
 		if v.Picker != nil {
 			drawIssuePicker(dst, v.Picker, g.Body, theme)
@@ -716,13 +717,13 @@ func drawIssueDetail(dst *vt.Grid, v *IssuesView, g IssuesGeometry, theme Theme)
 		}
 	}
 
-	toggle := "x close"
+	toggle := i18n.T("x close")
 	if d.State == "closed" {
-		toggle = "x reopen"
+		toggle = i18n.T("x reopen")
 	}
-	hint := "↑↓ scroll · w start work · c comment · e title · l labels · a assignees · " + toggle + " · p its PR · o browser · esc back"
+	hint := i18n.T("↑↓ scroll · w start work · c comment · e title · l labels · a assignees") + " · " + toggle + " · " + i18n.T("p its PR · o browser · esc back")
 	if v.Picker != nil {
-		hint = "type to filter · ↑↓ move · enter marks · ctrl+s saves · esc cancels"
+		hint = i18n.T("type to filter · ↑↓ move · enter marks · ctrl+s saves · esc cancels")
 	}
 	drawIssuesFoot(dst, v, g, v.Message, hint, theme)
 }
@@ -736,13 +737,13 @@ func drawIssueSearchAndFilters(dst *vt.Grid, v *IssuesView, g IssuesGeometry, th
 		if i == v.Filter {
 			style = theme.NotesButton
 		}
-		writeString(dst, r.X, r.Y, " "+v.Filters[i]+" ", style, right)
+		writeString(dst, r.X, r.Y, " "+i18n.In("state", v.Filters[i])+" ", style, right)
 	}
 	end := g.Search.X + g.Search.Cols
-	x := writeString(dst, g.Search.X, g.Search.Y, "search ", theme.NotesSub, end)
+	x := writeString(dst, g.Search.X, g.Search.Y, i18n.T("search "), theme.NotesSub, end)
 	if v.Query == "" {
 		setCell(dst, x, g.Search.Y, ' ', theme.NotesButton)
-		writeString(dst, x+2, g.Search.Y, "words, or GitHub's own: label:bug author:someone", theme.NotesSub, end)
+		writeString(dst, x+2, g.Search.Y, i18n.T("words, or GitHub's own: label:bug author:someone"), theme.NotesSub, end)
 	} else {
 		x = writeString(dst, x, g.Search.Y, truncateLeft(v.Query, g.Search.Cols-9), withBold(theme.Notes), end)
 		setCell(dst, x, g.Search.Y, ' ', theme.NotesButton)
@@ -784,19 +785,19 @@ func drawIssuePicker(dst *vt.Grid, p *IssuePicker, r Rect, theme Theme) {
 	end := r.X + r.Cols
 	head := " " + p.Kind + " "
 	if p.Saving {
-		head += "· saving… "
+		head += i18n.T("· saving… ")
 	}
 	writeString(dst, r.X, r.Y, "──"+head+strings.Repeat("─", max(r.Cols-runewidth.StringWidth(head)-2, 0)), theme.NotesAccent, end)
-	x := writeString(dst, r.X, r.Y+1, "filter ", theme.NotesSub, end)
+	x := writeString(dst, r.X, r.Y+1, i18n.T("filter "), theme.NotesSub, end)
 	x = writeString(dst, x, r.Y+1, truncateLeft(p.Query, r.Cols-9), withBold(theme.Notes), end)
 	setCell(dst, x, r.Y+1, ' ', theme.NotesButton)
 	if p.Loading {
-		writeString(dst, r.X, r.Y+3, "asking GitHub…", theme.NotesSub, end)
+		writeString(dst, r.X, r.Y+3, i18n.T("asking GitHub…"), theme.NotesSub, end)
 		return
 	}
 	shown := PickerShown(p)
 	if len(shown) == 0 {
-		writeString(dst, r.X, r.Y+3, "nothing matches", theme.NotesSub, end)
+		writeString(dst, r.X, r.Y+3, i18n.T("nothing matches"), theme.NotesSub, end)
 		return
 	}
 	rows := max(r.Rows-3, 1)

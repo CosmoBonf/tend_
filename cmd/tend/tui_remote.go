@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/auth-com-br/tend/internal/i18n"
 	"net"
 	"os/user"
 	"strings"
@@ -125,5 +126,5 @@ func (t *tui) copyRemoteCommand() {
 	if t.session != "" && t.session != "default" {
 		cmd += " --session " + t.session
 	}
-	t.copyToClipboard(cmd, "copied: "+cmd)
+	t.copyToClipboard(cmd, i18n.T("copied: ")+cmd)
 }

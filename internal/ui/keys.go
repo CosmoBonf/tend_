@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/auth-com-br/tend/internal/config"
+	"github.com/auth-com-br/tend/internal/i18n"
 )
 
 // Key handling is a state machine over raw bytes rather than a parsed key
@@ -457,7 +458,7 @@ func BindingsFrom(pairs map[string]string) (map[string]Command, []string, error)
 			return nil, nil, fmt.Errorf("keys.bind.%s: %q is not a key tend can read after the prefix", name, key)
 		}
 		if previous, taken := out[key]; taken && previous != cmd {
-			notes = append(notes, key+" was "+previous.String()+", now "+cmd.String())
+			notes = append(notes, key+i18n.T(" was ")+previous.String()+i18n.T(", now ")+cmd.String())
 		}
 		// Whatever this command was on before is left alone: a user who
 		// binds one key keeps the other, which is what "bind" means.
@@ -487,7 +488,7 @@ func CustomFrom(commands []config.CommandKey, bindings map[string]Command) (map[
 			return nil, nil, fmt.Errorf("keys.command[%d]: %s picks a tab and cannot run a command", i, key)
 		}
 		if cmd, taken := bindings[key]; taken {
-			notes = append(notes, key+" was "+cmd.String()+", now runs "+commandLabel(c))
+			notes = append(notes, key+i18n.T(" was ")+cmd.String()+i18n.T(", now runs ")+commandLabel(c))
 		}
 		out[key] = i
 	}
@@ -508,7 +509,7 @@ func CustomHelpLines(commands []config.CommandKey) []string {
 	if len(commands) == 0 {
 		return nil
 	}
-	lines := []string{"your commands:"}
+	lines := []string{i18n.T("your commands:")}
 	for _, c := range commands {
 		lines = append(lines, "  "+pad(c.KeyName(), 5)+" "+commandLabel(c))
 	}
@@ -767,7 +768,7 @@ func KeyFor(bindings map[string]Command, cmd Command) string {
 // who rebound a key is shown the key they have rather than the default.
 func HelpLinesFor(bindings map[string]Command) []string {
 	lines := make([]string, 0, len(Keys)+len(Gestures)+2)
-	lines = append(lines, "ctrl+b then:")
+	lines = append(lines, i18n.T("ctrl+b then:"))
 	for _, k := range Keys {
 		key := k.Key
 		if bindings != nil {
@@ -775,11 +776,15 @@ func HelpLinesFor(bindings map[string]Command) []string {
 				key = bound
 			}
 		}
-		lines = append(lines, "  "+pad(key, 5)+" "+k.Help)
+		lines = append(lines, "  "+pad(key, 5)+" "+i18n.T(k.Help))
 	}
-	lines = append(lines, "mouse:")
+	lines = append(lines, i18n.T("mouse:"))
+	width := 9
 	for _, g := range Gestures {
-		lines = append(lines, "  "+pad(g.Gesture, 9)+" "+g.Help)
+		width = max(width, len([]rune(i18n.In("mouse", g.Gesture))))
+	}
+	for _, g := range Gestures {
+		lines = append(lines, "  "+pad(i18n.In("mouse", g.Gesture), width)+" "+i18n.T(g.Help))
 	}
 	return lines
 }

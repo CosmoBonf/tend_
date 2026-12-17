@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/auth-com-br/tend/internal/i18n"
 )
 
 // Key is one key press, by name: "enter", "up", "ctrl+w", or the character
@@ -249,7 +251,13 @@ func (m *Model) Mouse(ev Mouse) {
 			return
 		}
 		if ev.Wheel == 0 && ev.Y == barRows+1 {
-			return // the project's name, where the git bar would be
+			// The project's name, where the git bar would be. A right-click
+			// is the project's menu: in a tree longer than the panel there
+			// is no empty space under it to make something at the top from.
+			if ev.Press && ev.Button == 2 && m.mode == modeList && m.view == ViewFiles {
+				m.openMenu(nil)
+			}
+			return
 		}
 		ev.Y = max(ev.Y-barRows, 0)
 	}
@@ -297,6 +305,9 @@ func (m *Model) Mouse(ev Mouse) {
 	case modeCI:
 		m.ciMouse(ev)
 		return
+	case modeMove:
+		m.moveMouse(ev)
+		return
 	case modePrompt:
 		return
 	case modeHelp, modeCommit:
@@ -306,6 +317,20 @@ func (m *Model) Mouse(ev Mouse) {
 		return
 	}
 
+	if m.view == ViewFiles && ev.Wheel == 0 && ev.Y == m.rows-1 {
+		// The buttons; over a message they come back with the press.
+		if !ev.Press || ev.Button != 0 {
+			return
+		}
+		if m.message != "" {
+			m.message = ""
+			return
+		}
+		if op, ok := opAt(ev.X, m.cols); ok {
+			m.runOp(op)
+		}
+		return
+	}
 	if ev.Wheel != 0 {
 		v := m.view
 		m.scroll[v] = min(max(m.scroll[v]+3*ev.Wheel, 0), max(m.listLen()-m.listRows(), 0))
@@ -455,9 +480,9 @@ func (m *Model) copyPaths(from, to *Node) {
 	}
 	m.copyText(strings.Join(paths, "\n"))
 	if len(paths) == 1 {
-		m.say("copied "+paths[0], false)
+		m.say(i18n.T("copied ")+paths[0], false)
 	} else {
-		m.say("copied "+strconv.Itoa(len(paths))+" paths", false)
+		m.say(i18n.T("copied ")+strconv.Itoa(len(paths))+i18n.T(" paths"), false)
 	}
 }
 

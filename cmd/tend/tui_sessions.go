@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/auth-com-br/tend/internal/agent"
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/proto"
 	"github.com/auth-com-br/tend/internal/ui"
 )
@@ -55,7 +56,7 @@ func (t *tui) loadSessions(message string) {
 		t.mu.Lock()
 		if v := t.sessions; v != nil {
 			v.Loading = false
-			v.Message = "this server is older than the sessions list; " + handoffCommand(t.session) + " moves it to this build"
+			v.Message = i18n.T("this server is older than the sessions list; ") + handoffCommand(t.session) + i18n.T(" moves it to this build")
 		}
 		t.dirty = true
 		t.mu.Unlock()
@@ -75,7 +76,7 @@ func (t *tui) loadSessions(message string) {
 	}
 	v.Loading = false
 	if err != nil {
-		v.Message = "could not read the sessions: " + err.Error()
+		v.Message = i18n.T("could not read the sessions: ") + err.Error()
 		return
 	}
 	t.sessionList = res.Sessions
@@ -94,7 +95,7 @@ func (t *tui) loadSessions(message string) {
 		for _, s := range res.Sessions {
 			total += s.Size
 		}
-		message = fmt.Sprintf("%d sessions, %s on disk", len(res.Sessions), ui.SessionSize(total))
+		message = fmt.Sprintf(i18n.T("%d sessions, %s on disk"), len(res.Sessions), ui.SessionSize(total))
 	}
 	v.Message = message
 }
@@ -333,11 +334,11 @@ func (t *tui) markShownSessions(olderThan time.Duration) {
 	v.Confirm = false
 	switch {
 	case len(pick) == 0 && olderThan > 0:
-		v.Message = "none of these is 30 days old"
+		v.Message = i18n.T("none of these is 30 days old")
 	case all:
-		v.Message = fmt.Sprintf("unmarked %d", len(pick))
+		v.Message = fmt.Sprintf(i18n.T("unmarked %d"), len(pick))
 	default:
-		v.Message = fmt.Sprintf("marked %d — ctrl+d deletes them", len(pick))
+		v.Message = fmt.Sprintf(i18n.T("marked %d — ctrl+d deletes them"), len(pick))
 	}
 	t.dirty = true
 }
@@ -377,7 +378,7 @@ func (t *tui) askDeleteSessions() {
 		return
 	}
 	if len(ids) == 1 && len(v.Marked) == 0 && v.Shown[v.Cursor].Pane != 0 {
-		v.Message = fmt.Sprintf("that session is open in pane %d; close it there first", v.Shown[v.Cursor].Pane)
+		v.Message = fmt.Sprintf(i18n.T("that session is open in pane %d; close it there first"), v.Shown[v.Cursor].Pane)
 		t.dirty = true
 		return
 	}
@@ -405,16 +406,16 @@ func (t *tui) deleteSessions() {
 		message := ""
 		switch {
 		case err != nil:
-			message = "could not delete: " + err.Error()
+			message = i18n.T("could not delete: ") + err.Error()
 		case len(res.Kept) > 0:
 			var why []string
 			for _, reason := range res.Kept {
 				why = append(why, reason)
 			}
 			sort.Strings(why)
-			message = fmt.Sprintf("deleted %d, kept %d (%s)", len(res.Deleted), len(res.Kept), strings.Join(dedupe(why), "; "))
+			message = fmt.Sprintf(i18n.T("deleted %d, kept %d (%s)"), len(res.Deleted), len(res.Kept), strings.Join(dedupe(why), "; "))
 		default:
-			message = fmt.Sprintf("deleted %d", len(res.Deleted))
+			message = fmt.Sprintf(i18n.T("deleted %d"), len(res.Deleted))
 		}
 		t.mu.Lock()
 		if v := t.sessions; v != nil {
@@ -462,7 +463,7 @@ func (t *tui) resumeSession() error {
 	if !ok {
 		t.mu.Lock()
 		if t.sessions != nil {
-			t.sessions.Message = "tend does not know how to resume a " + e.Agent + " session"
+			t.sessions.Message = i18n.T("tend does not know how to resume a ") + e.Agent + i18n.T(" session")
 		}
 		t.dirty = true
 		t.mu.Unlock()
@@ -474,10 +475,10 @@ func (t *tui) resumeSession() error {
 		// that directory can be entered — as root, for one in /root — is
 		// handed over instead of a tab that cannot start.
 		command := "cd " + shellQuote(e.Dir) + " && " + shellJoin(argv)
-		t.copyToClipboard(command, "resume command copied")
+		t.copyToClipboard(command, i18n.T("resume command copied"))
 		t.mu.Lock()
 		if t.sessions != nil {
-			t.sessions.Message = "cannot resume here: " + e.Unreachable + " — copied what resumes it where it can: " + command
+			t.sessions.Message = i18n.T("cannot resume here: ") + e.Unreachable + i18n.T(" — copied what resumes it where it can: ") + command
 		}
 		t.dirty = true
 		t.mu.Unlock()
@@ -498,7 +499,7 @@ func (t *tui) resumeSession() error {
 	if err != nil {
 		t.mu.Lock()
 		if t.sessions != nil {
-			t.sessions.Message = "could not resume it: " + err.Error()
+			t.sessions.Message = i18n.T("could not resume it: ") + err.Error()
 		}
 		t.dirty = true
 		t.mu.Unlock()
@@ -537,7 +538,7 @@ func (t *tui) continueSession() {
 	if e.Agent != "claude" {
 		t.mu.Lock()
 		if t.sessions != nil {
-			t.sessions.Message = "only Claude Code's conversations can be handed on so far"
+			t.sessions.Message = i18n.T("only Claude Code's conversations can be handed on so far")
 		}
 		t.dirty = true
 		t.mu.Unlock()

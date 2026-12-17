@@ -36,9 +36,9 @@ func TestTheSettingsScreenChangesTheFileAndTheSession(t *testing.T) {
 		return strings.Contains(s, "settings") && strings.Contains(s, "sidebar")
 	})
 
-	// The second row is the sidebar (the theme comes first, as in herdr), and
+	// The third row is the sidebar (after the language and the theme), and
 	// changing it turns it off in front of the user.
-	a.send(t, "j")
+	a.send(t, "jj")
 	a.waitForScreen(t, "the cursor on the sidebar row", func(s string) bool {
 		return strings.Contains(s, "▸ sidebar")
 	})
@@ -86,6 +86,8 @@ func TestPickingAThemeInTheSettingsScreen(t *testing.T) {
 	a.waitForScreen(t, "a pane", func(s string) bool { return strings.Contains(s, "┌") })
 
 	a.send(t, "\x02s")
+	a.waitForScreen(t, "the settings screen", func(s string) bool { return strings.Contains(s, "▸ language") })
+	a.send(t, "j")
 	a.waitForScreen(t, "the theme row", func(s string) bool {
 		return strings.Contains(s, "▸ theme") && strings.Contains(s, "[terminal colours]")
 	})

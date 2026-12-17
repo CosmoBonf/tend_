@@ -2,6 +2,7 @@ package main
 
 import (
 	"github.com/auth-com-br/tend/internal/explorer"
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/proto"
 )
 
@@ -140,11 +141,11 @@ func absorb(panes []proto.PaneRect, hidden uint64) []proto.PaneRect {
 func (t *tui) bottomButtonsLocked() (toggle, turn string) {
 	switch t.bottomShownLocked(t.tab) {
 	case explorer.TerminalTitle:
-		return "▾ " + explorer.TerminalTitle, "⇄ " + explorer.LogTitle
+		return "▾ " + i18n.T(explorer.TerminalTitle), "⇄ " + i18n.T(explorer.LogTitle)
 	case explorer.LogTitle:
-		return "▾ " + explorer.LogTitle, "⇄ " + explorer.TerminalTitle
+		return "▾ " + i18n.T(explorer.LogTitle), "⇄ " + i18n.T(explorer.TerminalTitle)
 	}
-	return "▴ " + explorer.TerminalTitle, "⇄ " + explorer.LogTitle
+	return "▴ " + i18n.T(explorer.TerminalTitle), "⇄ " + i18n.T(explorer.LogTitle)
 }
 
 // toggleBottom is the status bar's "▴ terminal": it hides what is at the

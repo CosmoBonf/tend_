@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/ui"
 )
 
@@ -51,7 +52,7 @@ func (t *tui) openAbout() {
 		Version:     ui.DisplayVersion(version),
 		Server:      ui.DisplayVersion(t.serverBuild()),
 		Stale:       t.serverStale(),
-		HandoffHint: "run " + handoffCommand(t.session),
+		HandoffHint: i18n.T("run ") + handoffCommand(t.session),
 		Notes:       notes,
 	}
 	t.mu.Lock()
@@ -120,7 +121,7 @@ func (t *tui) aboutAction(id string) error {
 			ui.AboutSource:  ui.SourceURL,
 			ui.AboutSponsor: ui.SponsorURL,
 		}[id]
-		message := "opened " + url
+		message := i18n.T("opened ") + url
 		if err := openURL(url); err != nil {
 			message = url + " — " + err.Error()
 		}

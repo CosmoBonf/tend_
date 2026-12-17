@@ -5,6 +5,7 @@ import (
 
 	"github.com/mattn/go-runewidth"
 
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/vt"
 )
 
@@ -89,9 +90,9 @@ func sideBySideBody(s SideBySide, cols, rows int) Rect {
 // line over the keys.
 func sideBySidePlaces(s SideBySide, cols, rows int) []Rect {
 	r := SideBySideRect(s, cols, rows)
-	x, y := r.X+2+runewidth.StringWidth("place "), r.Y+r.Rows-3
+	x, y := r.X+2+runewidth.StringWidth(i18n.T("place ")), r.Y+r.Rows-3
 	out := make([]Rect, 2)
-	for i, name := range []string{"beside", "below"} {
+	for i, name := range []string{i18n.T("beside"), i18n.T("below")} {
 		w := runewidth.StringWidth(" " + name + " ")
 		out[i] = Rect{X: x, Y: y, Cols: w, Rows: 1}
 		x += w + 1
@@ -175,9 +176,9 @@ func drawSideBySide(dst *vt.Grid, s SideBySide, theme Theme) {
 	bold, dim := theme.Menu, theme.Menu
 	bold.Attrs |= vt.AttrBold
 	dim.Attrs |= vt.AttrDim
-	writeString(dst, inner.X+1, inner.Y, "side by side · ssh", bold, limit)
+	writeString(dst, inner.X+1, inner.Y, i18n.T("side by side · ssh"), bold, limit)
 
-	filter, style := " / type to filter", dim
+	filter, style := i18n.T(" / type to filter"), dim
 	if s.Query != "" {
 		filter, style = " / "+s.Query, theme.Menu
 	}
@@ -208,25 +209,25 @@ func drawSideBySide(dst *vt.Grid, s SideBySide, theme Theme) {
 		}
 	}
 	if len(f) == 0 {
-		empty := " no ssh connections saved"
+		empty := i18n.T(" no ssh connections saved")
 		if s.Query != "" {
-			empty = " nothing matches"
+			empty = i18n.T(" nothing matches")
 		}
 		writeString(dst, body.X, body.Y, empty, dim, limit)
 	}
 
 	places := sideBySidePlaces(s, cols, rows)
-	writeString(dst, inner.X+1, places[0].Y, "place", dim, limit)
+	writeString(dst, inner.X+1, places[0].Y, i18n.T("place"), dim, limit)
 	for i, b := range places {
 		style := theme.NotesSub
 		if (i == 1) == s.Below {
 			style = theme.NotesButton
 		}
-		writeString(dst, b.X, b.Y, " "+[]string{"beside", "below"}[i]+" ", style, limit)
+		writeString(dst, b.X, b.Y, " "+[]string{i18n.T("beside"), i18n.T("below")}[i]+" ", style, limit)
 	}
 	if s.Error != "" {
 		x := places[1].X + places[1].Cols + 2
 		writeString(dst, x, places[0].Y, truncate(s.Error, limit-x), theme.Blocked, limit)
 	}
-	writeString(dst, inner.X, inner.Y+inner.Rows-1, " ↵ bring · ctrl+d below · esc", dim, limit)
+	writeString(dst, inner.X, inner.Y+inner.Rows-1, i18n.T(" ↵ bring · ctrl+d below · esc"), dim, limit)
 }

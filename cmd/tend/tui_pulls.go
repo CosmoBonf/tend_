@@ -6,6 +6,7 @@ import (
 
 	"github.com/auth-com-br/tend/internal/api"
 	"github.com/auth-com-br/tend/internal/github"
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/proto"
 	"github.com/auth-com-br/tend/internal/ui"
 )
@@ -37,7 +38,7 @@ func (t *tui) setIssueMode(pullRequests bool) {
 // loadPRs is loadIssues for the pull requests' list.
 func (t *tui) loadPRs(seq int, params proto.GitHubIssuesParams) {
 	if !t.client.Supports(proto.MethodGitHubPRs) {
-		t.showIssuesError(seq, "this server is older than pull requests in the issues panel; "+handoffCommand(t.session)+" moves it to this build")
+		t.showIssuesError(seq, i18n.T("this server is older than pull requests in the issues panel; ")+handoffCommand(t.session)+i18n.T(" moves it to this build"))
 		return
 	}
 	res, err := t.client.GitHubPRs(params)
@@ -152,7 +153,7 @@ func (t *tui) showPR(p ui.PREntry, reload bool) {
 		pr := v.PR
 		pr.Loading = false
 		if err != nil {
-			pr.Body = "could not read the pull request: " + ghError(err)
+			pr.Body = i18n.T("could not read the pull request: ") + ghError(err)
 			return
 		}
 		pr.PREntry = prEntry(d.GitHubPR)
@@ -289,7 +290,7 @@ func (t *tui) prAction(action, method string) {
 		return
 	}
 	repo, number := t.repoOfLocked(v.PR.Repo), v.PR.Number
-	v.Message = "asking…"
+	v.Message = i18n.T("asking…")
 	t.dirty = true
 	t.mu.Unlock()
 	t.wakeUp()
@@ -301,11 +302,13 @@ func (t *tui) prAction(action, method string) {
 			case err != nil:
 				v.Message = forgeSaid(err)
 			case action == "merge":
-				v.Message = fmt.Sprintf("merged #%d (%s)", number, method)
+				v.Message = fmt.Sprintf(i18n.T("merged #%d (%s)"), number, method)
 			case action == "ready":
-				v.Message = fmt.Sprintf("#%d is ready for review", number)
+				v.Message = fmt.Sprintf(i18n.T("#%d is ready for review"), number)
+			case action == "close":
+				v.Message = fmt.Sprintf(i18n.T("closed #%d"), number)
 			default:
-				v.Message = fmt.Sprintf("%sd #%d", action, number)
+				v.Message = fmt.Sprintf(i18n.T("reopened #%d"), number)
 			}
 		}
 		seq := t.askIssuesLocked()
@@ -352,7 +355,7 @@ func (t *tui) openLinkedPR() {
 	v := t.issues
 	if v == nil || v.Detail == nil || len(v.Detail.Linked) == 0 {
 		if v != nil && v.Detail != nil {
-			v.Message = fmt.Sprintf("#%d has no pull request yet", v.Detail.Number)
+			v.Message = fmt.Sprintf(i18n.T("#%d has no pull request yet"), v.Detail.Number)
 			t.dirty = true
 		}
 		t.mu.Unlock()
@@ -380,7 +383,7 @@ func (t *tui) goToPRWorktree() {
 	}
 	t.mu.Unlock()
 	go func() {
-		message := "no worktree here is on " + head
+		message := i18n.T("no worktree here is on ") + head
 		list, err := apiCall(session, api.MethodWorktreeList, map[string]any{"cwd": dir}, true)
 		if err == nil {
 			trees, _ := list["worktrees"].([]any)
@@ -400,7 +403,7 @@ func (t *tui) goToPRWorktree() {
 				t.rememberFocusLocked()
 				t.workspace, t.tab, t.focus, t.zoom = workspaceOf(opened), 0, 0, false
 				t.mu.Unlock()
-				t.setMessage("worktree of "+head, false)
+				t.setMessage(i18n.T("worktree of ")+head, false)
 				if err := t.refresh(); err != nil {
 					t.setMessage(err.Error(), true)
 				}

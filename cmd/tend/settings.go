@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/auth-com-br/tend/internal/i18n"
 	"strings"
 
 	"github.com/auth-com-br/tend/internal/config"
@@ -30,6 +31,7 @@ func (t *tui) reloadSettings() error {
 	t.mu.Lock()
 	previousPrefix := t.config.Keys.Prefix
 	t.config = cfg
+	i18n.Set(cfg.UI.Language)
 	t.theme = ui.ThemeFor(cfg.UI.Theme, t.hostLight)
 	t.titleTemplate = mustTitle(cfg.UI.WindowTitle)
 	t.sidebar = cfg.SidebarShown()

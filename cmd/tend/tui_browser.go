@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/auth-com-br/tend/internal/browserext"
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/proto"
 	"github.com/auth-com-br/tend/internal/transport"
 )
@@ -48,7 +49,7 @@ func (t *tui) openInBrowser(url string) {
 
 	if t.serverKnows(proto.MethodBrowserOpen) {
 		if n, err := t.client.BrowserOpen(url); err == nil && n > 0 {
-			t.setMessage("opened in the attached browser: "+url, false)
+			t.setMessage(i18n.T("opened in the attached browser: ")+url, false)
 			return
 		}
 	}
@@ -57,34 +58,34 @@ func (t *tui) openInBrowser(url string) {
 		// attaches when it starts, so a page asked for while it is closed
 		// opens it, and the next goes through the extension.
 		if err := openURLWith(command, url); err != nil {
-			t.copyToClipboard(url, "no browser here ("+err.Error()+"); link copied")
+			t.copyToClipboard(url, i18n.T("no browser here (")+err.Error()+i18n.T("); link copied"))
 			return
 		}
-		t.setMessage("opening "+url+" in your browser", false)
+		t.setMessage(i18n.T("opening ")+url+i18n.T(" in your browser"), false)
 		return
 	}
 	if command == "" {
 		used, err := launchTendBrowser(session, host, program, url)
 		if err == nil {
-			t.setMessage("opening "+url+" in tend's browser ("+used+", with the extension)", false)
+			t.setMessage(i18n.T("opening ")+url+i18n.T(" in tend's browser (")+used+i18n.T(", with the extension)"), false)
 			return
 		}
 		if !errors.Is(err, browserext.ErrNoBrowser) {
-			t.setMessage("tend's browser: "+err.Error(), true)
+			t.setMessage(i18n.T("tend's browser: ")+err.Error(), true)
 			return
 		}
 		// No browser here can load the extension: the desktop's own, then,
 		// which opens the page and picks nothing.
 		if err := openURL(url); err == nil {
-			t.setMessage("opening "+url+" (no Chromium or Edge here, so without tend's extension)", false)
+			t.setMessage(i18n.T("opening ")+url+i18n.T(" (no Chromium or Edge here, so without tend's extension)"), false)
 			return
 		}
 	}
 	if err := openURLWith(command, url); err != nil {
-		t.copyToClipboard(url, "no browser here ("+err.Error()+"); link copied")
+		t.copyToClipboard(url, i18n.T("no browser here (")+err.Error()+i18n.T("); link copied"))
 		return
 	}
-	t.setMessage("opening "+url, false)
+	t.setMessage(i18n.T("opening ")+url, false)
 }
 
 // openURLWith opens a page with the configured browser command, the URL
@@ -95,7 +96,7 @@ func openURLWith(command, url string) error {
 		return openURL(url)
 	}
 	if !strings.HasPrefix(url, "http://") && !strings.HasPrefix(url, "https://") {
-		return errors.New("not a web link")
+		return errors.New(i18n.T("not a web link"))
 	}
 	if strings.HasPrefix(fields[0], "~/") {
 		if home, err := os.UserHomeDir(); err == nil {

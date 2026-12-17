@@ -20,6 +20,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/vt"
 )
 
@@ -50,6 +51,8 @@ const (
 	modeSettings
 	// modeCI is the branch's runs on GitHub Actions (ci.go).
 	modeCI
+	// modeMove is the choice of the folder something is moved to (fileops.go).
+	modeMove
 )
 
 // Opener opens a file for editing somewhere other than here: in tend, an
@@ -134,6 +137,7 @@ type Model struct {
 
 	menu   contextMenu
 	prompt prompt
+	moving mover
 	hist   history
 	// viewerBack is where q in the viewer goes: the list the thing shown
 	// was chosen from.
@@ -406,7 +410,7 @@ func (m *Model) say(msg string, isErr bool) {
 
 func (m *Model) fail(err error) {
 	if err != nil {
-		m.say(err.Error(), true)
+		m.say(i18n.Reason(err.Error()), true)
 	}
 }
 
@@ -455,6 +459,8 @@ func (m *Model) Key(k Key) {
 		m.ciKey(k)
 	case modePrompt:
 		m.promptKey(k)
+	case modeMove:
+		m.moveKey(k)
 	default:
 		if m.view == ViewSearch && m.searchViewKey(k) {
 			return
@@ -495,7 +501,7 @@ func (m *Model) listKey(k Key, pending string) {
 		m.openContentSearch()
 	case "r":
 		m.Refresh()
-		m.say("refreshed", false)
+		m.say(i18n.T("refreshed"), false)
 	case "B":
 		m.openBranches()
 	case "C":
@@ -526,6 +532,10 @@ func (m *Model) switchView(v View) {
 }
 
 func (m *Model) filesKey(k Key) {
+	if op, ok := opKey(k.Name); ok {
+		m.runOp(op)
+		return
+	}
 	n := m.selectedNode()
 	switch k.Name {
 	case "enter", "o":
@@ -580,6 +590,10 @@ func (m *Model) filesKey(k Key) {
 		}
 	case "m":
 		m.openMenu(n)
+	case "R":
+		if n != nil {
+			m.runMenu(actRename, n)
+		}
 	case "s":
 		m.stagePath(n)
 	case ".":
@@ -587,9 +601,9 @@ func (m *Model) filesKey(k Key) {
 		m.layout()
 		m.clamp()
 		if m.tree.Hidden {
-			m.say("dotfiles hidden", false)
+			m.say(i18n.T("dotfiles hidden"), false)
 		} else {
-			m.say("dotfiles shown", false)
+			m.say(i18n.T("dotfiles shown"), false)
 		}
 	}
 }
@@ -626,27 +640,27 @@ func (m *Model) changesKey(k Key, pending string) {
 	case "x":
 		if !ok || row.staged {
 			if ok {
-				m.say("unstage it first (s); x puts back the working copy", true)
+				m.say(i18n.T("unstage it first (s); x puts back the working copy"), true)
 			}
 			return
 		}
-		want := "discard " + row.change.Path
+		want := i18n.T("discard ") + row.change.Path
 		if pending != want {
 			m.confirm = want
-			m.say("x again to discard changes to "+row.change.Path, true)
+			m.say(i18n.T("x again to discard changes to ")+row.change.Path, true)
 			return
 		}
 		if err := m.git.Discard(row.change); err != nil {
 			m.fail(err)
 		} else {
-			m.say("discarded "+row.change.Path, false)
+			m.say(i18n.T("discarded ")+row.change.Path, false)
 		}
 		m.Refresh()
 	case "A":
 		m.startSuggest()
 	case "c":
 		if m.changesStaged == 0 {
-			m.say("nothing staged: s stages a file, S everything", true)
+			m.say(i18n.T("nothing staged: s stages a file, S everything"), true)
 			return
 		}
 		m.mode, m.input = modeCommit, ""
@@ -669,7 +683,7 @@ func (m *Model) commitKey(k Key) {
 		if err := m.git.Commit(msg); err != nil {
 			m.fail(err)
 		} else {
-			m.say("committed: "+msg, false)
+			m.say(i18n.T("committed: ")+msg, false)
 		}
 		m.Refresh()
 	case "backspace":
@@ -709,14 +723,14 @@ func (m *Model) openAt(path string, line int) { m.open(path, line) }
 // open hands a file to the opener, with the line to start on or zero.
 func (m *Model) open(path string, line int) {
 	if m.opener == nil {
-		m.say("nowhere to open files: not running in a tend pane", true)
+		m.say(i18n.T("nowhere to open files: not running in a tend pane"), true)
 		return
 	}
 	if err := m.opener.Open(path, line); err != nil {
 		m.fail(err)
 		return
 	}
-	m.say("opened "+filepath.Base(path), false)
+	m.say(i18n.T("opened ")+filepath.Base(path), false)
 }
 
 // --- the viewer ------------------------------------------------------------
@@ -751,7 +765,7 @@ func (m *Model) showFile(title, path string) {
 	var lines []string
 	switch {
 	case bytes.IndexByte(data[:min(len(data), 8000)], 0) >= 0:
-		lines = []string{"binary file — o opens it elsewhere"}
+		lines = []string{i18n.T("binary file — o opens it elsewhere")}
 	default:
 		text := string(data)
 		if n > maxViewBytes {
@@ -759,7 +773,7 @@ func (m *Model) showFile(title, path string) {
 		}
 		lines = strings.Split(strings.ReplaceAll(text, "\t", "    "), "\n")
 		if n > maxViewBytes {
-			lines = append(lines, "… the rest is past 2 MB; o opens it in the editor")
+			lines = append(lines, i18n.T("… the rest is past 2 MB; o opens it in the editor"))
 		}
 	}
 	m.viewer = viewer{title: title, path: path, lines: lines}
@@ -773,11 +787,11 @@ func (m *Model) showDiff(row changeRow) {
 		return
 	}
 	if strings.TrimSpace(text) == "" {
-		text = "no textual change (mode, or a binary file)"
+		text = i18n.T("no textual change (mode, or a binary file)")
 	}
-	which := "unstaged"
+	which := i18n.T("unstaged")
 	if row.staged {
-		which = "staged"
+		which = i18n.T("staged")
 	}
 	path := ""
 	if !isDeleted(row.change) {

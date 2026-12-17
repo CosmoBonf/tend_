@@ -7,6 +7,7 @@ import (
 
 	"github.com/mattn/go-runewidth"
 
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/vt"
 )
 
@@ -64,23 +65,23 @@ const (
 )
 
 func prButtons(p *PRDetailView) []IssueButton {
-	out := []IssueButton{{ID: IssueButtonBack, Label: "[ Back ]"}}
+	out := []IssueButton{{ID: IssueButtonBack, Label: i18n.T("[ Back ]")}}
 	if p.State == "open" {
-		out = append(out, IssueButton{ID: IssueButtonMerge, Label: "[ Merge ]"})
+		out = append(out, IssueButton{ID: IssueButtonMerge, Label: i18n.T("[ Merge ]")})
 		if p.Draft {
-			out = append(out, IssueButton{ID: IssueButtonReady, Label: "[ Ready ]"})
+			out = append(out, IssueButton{ID: IssueButtonReady, Label: i18n.T("[ Ready ]")})
 		}
 	}
-	out = append(out, IssueButton{ID: IssueButtonComment, Label: "[ Comment ]"})
+	out = append(out, IssueButton{ID: IssueButtonComment, Label: i18n.T("[ Comment ]")})
 	switch p.State {
 	case "open":
-		out = append(out, IssueButton{ID: IssueButtonState, Label: "[ Close PR ]"})
+		out = append(out, IssueButton{ID: IssueButtonState, Label: i18n.T("[ Close PR ]")})
 	case "closed":
-		out = append(out, IssueButton{ID: IssueButtonState, Label: "[ Reopen ]"})
+		out = append(out, IssueButton{ID: IssueButtonState, Label: i18n.T("[ Reopen ]")})
 	}
 	return append(out,
-		IssueButton{ID: IssueButtonBrowser, Label: "[ In browser ]"},
-		IssueButton{ID: IssueButtonClose, Label: "[ Close ]"})
+		IssueButton{ID: IssueButtonBrowser, Label: i18n.T("[ In browser ]")},
+		IssueButton{ID: IssueButtonClose, Label: i18n.T("[ Close ]")})
 }
 
 // prState is how a pull request's state reads: draft for an open draft.
@@ -120,12 +121,12 @@ func prReview(p PREntry) string {
 
 // prLineSpans is a pull request on one line, as an issue lists its own.
 func prLineSpans(p PREntry, theme Theme) []notesSpan {
-	spans := []notesSpan{{fmt.Sprintf("#%d ", p.Number), withBold(theme.NotesAccent)}, {prState(p), theme.NotesSub}}
+	spans := []notesSpan{{fmt.Sprintf("#%d ", p.Number), withBold(theme.NotesAccent)}, {i18n.In("state", prState(p)), theme.NotesSub}}
 	if c := prChecks(p); c != "" {
 		spans = append(spans, notesSpan{" " + c, theme.NotesSub})
 	}
 	if r := prReview(p); r != "" {
-		spans = append(spans, notesSpan{" " + r, theme.NotesSub})
+		spans = append(spans, notesSpan{" " + i18n.T(r), theme.NotesSub})
 	}
 	return append(spans, notesSpan{"  " + p.Title, theme.Notes}, notesSpan{"  " + p.Head, theme.NotesSub})
 }
@@ -152,15 +153,15 @@ func drawPRList(dst *vt.Grid, v *IssuesView, g IssuesGeometry, theme Theme) {
 		fourth = "repository"
 	}
 	for i, name := range []string{"#", "title", "branch", fourth, "age", "checks", "review"} {
-		writeString(dst, cols[i], g.List.Y-1, name, theme.NotesSub, listEnd)
+		writeString(dst, cols[i], g.List.Y-1, i18n.In("column", name), theme.NotesSub, listEnd)
 	}
 	switch {
 	case v.Error != "":
 		writeString(dst, g.List.X, g.List.Y, truncate(v.Error, g.List.Cols), withBold(theme.Notes), listEnd)
 	case v.Loading && len(v.PRs) == 0:
-		writeString(dst, g.List.X, g.List.Y, "asking GitHub…", theme.NotesSub, listEnd)
+		writeString(dst, g.List.X, g.List.Y, i18n.T("asking GitHub…"), theme.NotesSub, listEnd)
 	case len(v.PRs) == 0:
-		writeString(dst, g.List.X, g.List.Y, "no pull requests match", theme.NotesSub, listEnd)
+		writeString(dst, g.List.X, g.List.Y, i18n.T("no pull requests match"), theme.NotesSub, listEnd)
 	}
 	top := clampIssuesScroll(v, g)
 	for line := 0; line < g.List.Rows && top+line < len(v.PRs) && v.Error == ""; line++ {
@@ -181,9 +182,9 @@ func drawPRList(dst *vt.Grid, v *IssuesView, g IssuesGeometry, theme Theme) {
 		}
 		title := p.Title
 		if p.Draft && p.State == "open" {
-			title = "[draft] " + title
+			title = i18n.T("[draft] ") + title
 		} else if p.State == "merged" {
-			title = "[merged] " + title
+			title = i18n.T("[merged] ") + title
 		}
 		writeString(dst, cols[0], y, fmt.Sprintf("%d", p.Number), numStyle, cols[1]-1)
 		writeString(dst, cols[1], y, truncate(title, titleW), base, cols[2]-1)
@@ -207,9 +208,9 @@ func drawPRList(dst *vt.Grid, v *IssuesView, g IssuesGeometry, theme Theme) {
 		msg = v.Dir
 	}
 	if v.Loading && len(v.PRs) > 0 {
-		msg = "asking GitHub…"
+		msg = i18n.T("asking GitHub…")
 	}
-	hint := "type to search · tab next filter · ←→ issues/PRs · ↑↓ move · enter open · ctrl+o in browser · ctrl+r reload · esc"
+	hint := i18n.T("type to search · tab next filter · ←→ issues/PRs · ↑↓ move · enter open · ctrl+o in browser · ctrl+r reload · esc")
 	switch {
 	case len(v.Scopes) > 0:
 		hint += " · ctrl+t repository"
@@ -234,14 +235,14 @@ func prBody(v *IssuesView, width int, theme Theme) []notesLine {
 		}
 	}
 	if len(failing) > 0 {
-		out = append(out, notesLine{spans: []notesSpan{{" FAILING CHECKS", theme.NotesAccent}}, fill: theme.Notes})
+		out = append(out, notesLine{spans: []notesSpan{{i18n.T(" FAILING CHECKS"), theme.NotesAccent}}, fill: theme.Notes})
 		for _, name := range failing {
 			out = append(out, notesLine{spans: []notesSpan{{" ✗ ", withBold(theme.Notes)}, {name, theme.Notes}}, fill: theme.Notes})
 		}
 		out = append(out, notesLine{fill: theme.Notes})
 	}
 	if len(running) > 0 {
-		out = append(out, notesLine{spans: []notesSpan{{fmt.Sprintf(" ● %d running: ", len(running)), theme.NotesSub},
+		out = append(out, notesLine{spans: []notesSpan{{fmt.Sprintf(i18n.T(" ● %d running: "), len(running)), theme.NotesSub},
 			{truncate(strings.Join(running, ", "), max(width-16, 10)), theme.NotesSub}}, fill: theme.Notes},
 			notesLine{fill: theme.Notes})
 	}
@@ -261,10 +262,10 @@ func drawPRDetail(dst *vt.Grid, v *IssuesView, g IssuesGeometry, theme Theme) {
 		x = writeString(dst, x, box.Y+2, repoName(p.Repo)+" ", theme.NotesSub, right)
 	}
 	x = writeString(dst, x, box.Y+2, fmt.Sprintf("#%d ", p.Number), withBold(theme.NotesAccent), right)
-	x = writeString(dst, x, box.Y+2, prState(p.PREntry), stateStyle, right)
+	x = writeString(dst, x, box.Y+2, i18n.In("state", prState(p.PREntry)), stateStyle, right)
 	meta := ""
 	if p.Author != "" {
-		meta = " · by " + p.Author
+		meta = i18n.T(" · by ") + p.Author
 	}
 	meta += " · " + p.Head + " → " + p.Base
 	writeString(dst, x, box.Y+2, truncate(meta, right-x-1), theme.NotesSub, right)
@@ -273,21 +274,21 @@ func drawPRDetail(dst *vt.Grid, v *IssuesView, g IssuesGeometry, theme Theme) {
 	// What it changes first: branch names run long, and this is not to be
 	// cut off behind one.
 	if p.Files > 0 {
-		status = append(status, fmt.Sprintf("+%d −%d in %d files", p.Additions, p.Deletions, p.Files))
+		status = append(status, fmt.Sprintf(i18n.T("+%d −%d in %d files"), p.Additions, p.Deletions, p.Files))
 	}
 	if r := prReview(p.PREntry); r != "" {
-		status = append(status, map[string]string{"approved": "approved", "changes": "changes requested", "review": "review required"}[r])
+		status = append(status, map[string]string{"approved": i18n.T("approved"), "changes": i18n.T("changes requested"), "review": i18n.T("review required")}[r])
 	}
 	switch p.Mergeable {
 	case "MERGEABLE":
 		if p.State == "open" {
-			status = append(status, "can merge")
+			status = append(status, i18n.T("can merge"))
 		}
 	case "CONFLICTING":
-		status = append(status, "has conflicts")
+		status = append(status, i18n.T("has conflicts"))
 	}
 	if n := p.Pass + p.Fail + p.Pending; n > 0 {
-		status = append(status, fmt.Sprintf("checks ✓%d ✗%d ●%d", p.Pass, p.Fail, p.Pending))
+		status = append(status, fmt.Sprintf(i18n.T("checks ✓%d ✗%d ●%d"), p.Pass, p.Fail, p.Pending))
 	}
 	if len(p.Labels) > 0 {
 		status = append(status, strings.Join(p.Labels, ", "))
@@ -295,18 +296,18 @@ func drawPRDetail(dst *vt.Grid, v *IssuesView, g IssuesGeometry, theme Theme) {
 	writeString(dst, box.X+2, box.Y+4, truncate(strings.Join(status, " · "), box.Cols-4), theme.NotesAccent, right)
 
 	if p.Loading {
-		writeString(dst, g.Body.X, g.Body.Y, "reading the pull request…", theme.NotesSub, g.Body.X+g.Body.Cols)
+		writeString(dst, g.Body.X, g.Body.Y, i18n.T("reading the pull request…"), theme.NotesSub, g.Body.X+g.Body.Cols)
 	} else {
 		drawScrolled(dst, g.Body, prBody(v, g.Body.Cols, theme), p.Scroll, theme)
 	}
-	keys := "↑↓ scroll · c comment · o in browser · w its worktree · esc back"
+	keys := i18n.T("↑↓ scroll · c comment · o in browser · w its worktree · esc back")
 	if p.State == "open" {
-		keys = "↑↓ scroll · m merge · c comment · x close · o in browser · w its worktree · esc back"
+		keys = i18n.T("↑↓ scroll · m merge · c comment · x close · o in browser · w its worktree · esc back")
 		if p.Draft {
-			keys = "↑↓ scroll · r ready · m merge · c comment · x close · o in browser · esc back"
+			keys = i18n.T("↑↓ scroll · r ready · m merge · c comment · x close · o in browser · esc back")
 		}
 	} else if p.State == "closed" {
-		keys = "↑↓ scroll · x reopen · c comment · o in browser · esc back"
+		keys = i18n.T("↑↓ scroll · x reopen · c comment · o in browser · esc back")
 	}
 	drawIssuesFoot(dst, v, g, v.Message, keys, theme)
 }
