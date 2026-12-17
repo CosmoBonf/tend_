@@ -149,12 +149,14 @@ install: toolchain
 	fi
 
 ## dist: cross-compile release binaries into dist/.
+# -trimpath: a binary names the folders it was built in, and a release's
+# would publish the home directory of whoever built it.
 dist: toolchain
 	@rm -rf dist && mkdir -p dist
 	@for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do \
 		os=$${target%/*}; arch=$${target#*/}; \
 		echo "  $$os/$$arch"; \
-		$(STATIC) GOOS=$$os GOARCH=$$arch $(GO) build -ldflags "$(LDFLAGS)" \
+		$(STATIC) GOOS=$$os GOARCH=$$arch $(GO) build -trimpath -ldflags "$(LDFLAGS)" \
 			-o "dist/tend-$$os-$$arch" ./cmd/tend || exit 1; \
 	done
 	@cd dist && sha256sum tend-* > SHA256SUMS
