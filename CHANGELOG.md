@@ -3,6 +3,17 @@
 What changed in each release of tend, newest first. The same text is each
 release's notes on GitHub and what "what's new" shows inside tend.
 
+## v0.16.1 — 2026-12-21
+
+A still session spends almost nothing, and opening a file keeps the middle of the tab for the code.
+
+#### Changed
+- **A still session wakes almost nothing.** With nothing happening, the client drew sixty times a second to find nothing new, and every files panel asked git every two seconds, changed or not. Now the client slows down after half a second of quiet, and a panel looks at the disk less often while nothing changes and nobody touches it; anything that happens brings the fast pace back at once. Measured on a Mac, wakeups a second went from 89 to 3 in the client, 23 to 1 in a files panel and 15 to 3 in the server. git is asked away from the panel's loop, so a key typed no longer waits behind it.
+
+#### Fixed
+- **Opening a file does not fill the middle with a terminal.** With a terminal open under the agent, choosing a file put the code in the middle and the terminal under it with half the column. The terminal keeps the height a bottom terminal has now, about a third. After updating, `tend handoff` puts the session on the new server, keeping its programs.
+- **The build of every release finishes.** The macOS jobs waited for one of GitHub's Apple-silicon Macs that never came; they run on its Intel Macs now, and the release is attached even when one system fails.
+
 ## v0.16.0 — 2026-12-21
 
 tend desktop, the window, for macOS, Linux and Windows; more terminals at the bottom; the files panel's tools at the top.
