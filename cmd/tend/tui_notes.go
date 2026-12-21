@@ -47,7 +47,7 @@ func (t *tui) openReleaseNotes() error {
 	}
 	t.mu.Lock()
 	t.notes = &ui.ReleaseNotesView{Version: notes.Version, Body: notes.Body, Newer: notes.Newer, Install: notes.Install}
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 	return nil
@@ -67,7 +67,7 @@ func (t *tui) closeReleaseNotes() {
 	t.mu.Lock()
 	v := t.notes
 	t.notes = nil
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 	if v == nil {
@@ -142,7 +142,7 @@ func (t *tui) scrollNotes(by int) {
 	}
 	t.notes.Scroll = max(t.notes.Scroll+by, 0)
 	t.notes.Scroll = ui.ClampNotesScroll(t.notes, t.cols, t.rows, t.theme)
-	t.dirty = true
+	t.setDirty()
 }
 
 // updateScript installs the release published and moves the session onto

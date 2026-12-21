@@ -57,7 +57,7 @@ func (t *tui) openAbout() {
 	}
 	t.mu.Lock()
 	t.about = v
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 }
@@ -65,7 +65,7 @@ func (t *tui) openAbout() {
 func (t *tui) closeAbout() {
 	t.mu.Lock()
 	t.about = nil
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 }
@@ -129,7 +129,7 @@ func (t *tui) aboutAction(id string) error {
 		if t.about != nil {
 			t.about.Message = message
 		}
-		t.dirty = true
+		t.setDirty()
 		t.mu.Unlock()
 		t.wakeUp()
 	}

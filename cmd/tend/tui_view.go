@@ -82,7 +82,7 @@ func (t *tui) enterScroll() error {
 func (t *tui) leaveScroll() {
 	t.mu.Lock()
 	t.scrollPane, t.scrollOffset, t.scrollDepth, t.scrollScreen = 0, 0, 0, nil
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.requestRepaint()
 	t.wakeUp()
@@ -119,7 +119,7 @@ func (t *tui) scrollTo(pane uint64, offset int) error {
 	_, _ = t.scrollScreen.Write([]byte(view.ANSI))
 	t.scrollOffset = max(view.Offset, 0)
 	t.scrollDepth = view.History
-	t.dirty = true
+	t.setDirty()
 	return nil
 }
 
@@ -169,7 +169,7 @@ func (t *tui) scrollBy(lines int) error {
 
 	t.scrollOffset = view.Offset
 	t.scrollDepth = view.History
-	t.dirty = true
+	t.setDirty()
 	return nil
 }
 
@@ -262,7 +262,7 @@ func (t *tui) resizeKeys(data []byte) (bool, error) {
 func (t *tui) leaveResize() {
 	t.mu.Lock()
 	t.resizing = false
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 }
@@ -587,7 +587,7 @@ func (t *tui) scrollSidebar(x, y, delta int) bool {
 	default:
 		return false
 	}
-	t.dirty = true
+	t.setDirty()
 	// Taken either way: at the end of a list the wheel has nowhere to go, and
 	// falling through to the pane behind would be a surprise.
 	return true
@@ -642,7 +642,7 @@ func (t *tui) setListScrollLocked(list ui.SidebarPlace, at int) {
 	}
 	if *scroll != at {
 		*scroll = at
-		t.dirty = true
+		t.setDirty()
 	}
 }
 
@@ -670,7 +670,7 @@ func (t *tui) grabSidebarDivider(x, y int) bool {
 			t.lastEdgeClick = time.Time{}
 			if t.sidebarWidth != 0 {
 				t.sidebarWidth = 0
-				t.dirty = true
+				t.setDirty()
 				go t.resizeForSidebar()
 			}
 			return true
@@ -709,7 +709,7 @@ func (t *tui) dragSidebarWidth(x int) bool {
 	changed := next != t.sidebarWidthLocked()
 	if changed {
 		t.sidebarWidth = next
-		t.dirty = true
+		t.setDirty()
 	}
 	t.mu.Unlock()
 	if changed {
@@ -741,7 +741,7 @@ func (t *tui) dragSidebarDivider(y int) bool {
 	frame.SidebarSplit = y
 	if next := ui.SidebarSplitAt(frame, t.rows); next != t.sidebarSplit {
 		t.sidebarSplit = next
-		t.dirty = true
+		t.setDirty()
 		if t.filesAside != 0 {
 			// The line is the files panel's edge: its program is told.
 			t.mu.Unlock()
@@ -798,7 +798,7 @@ func (t *tui) dragTab(ev ui.MouseEvent) bool {
 	}
 	if target != t.tabDropTarget {
 		t.tabDropTarget = target
-		t.dirty = true
+		t.setDirty()
 	}
 	t.mu.Unlock()
 	t.wakeUp()
@@ -820,7 +820,7 @@ func (t *tui) dropTab() (bool, error) {
 			to = i
 		}
 	}
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	if dragging == 0 {
 		return false, nil
@@ -907,7 +907,7 @@ func (t *tui) clickSidebar(x, y int) (bool, error) {
 	case row.Action == ui.ActionToggleGrouped:
 		t.mu.Lock()
 		t.grouped = !t.grouped
-		t.dirty = true
+		t.setDirty()
 		t.mu.Unlock()
 		t.wakeUp()
 		return true, nil
@@ -951,7 +951,7 @@ func (t *tui) dragSpace(ev ui.MouseEvent) bool {
 	}
 	if target != t.spaceDropTarget || group != t.spaceDropGroup {
 		t.spaceDropTarget, t.spaceDropGroup = target, group
-		t.dirty = true
+		t.setDirty()
 	}
 	t.mu.Unlock()
 	t.wakeUp()
@@ -980,7 +980,7 @@ func (t *tui) dropSpace() (bool, error) {
 			to, theirs = i, w.Group
 		}
 	}
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	if dragging == 0 {
 		return false, nil
@@ -1069,7 +1069,7 @@ func (t *tui) focusPane(pane uint64) {
 	t.mu.Lock()
 	changed := t.focus != pane
 	t.focus = pane
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	if changed {
 		t.wakeUp()

@@ -29,7 +29,7 @@ func (t *tui) contextUp() bool {
 func (t *tui) openContext() error {
 	t.mu.Lock()
 	t.contextView = &ui.ContextView{Loading: true}
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 	go t.loadContext()
@@ -39,7 +39,7 @@ func (t *tui) openContext() error {
 func (t *tui) closeContext() {
 	t.mu.Lock()
 	t.contextView = nil
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 }
@@ -60,7 +60,7 @@ func (t *tui) loadContext() {
 			v.Loading = false
 			v.Message = i18n.T("this server is older than the context panel; tend handoff moves it to this build")
 		}
-		t.dirty = true
+		t.setDirty()
 		t.mu.Unlock()
 		t.wakeUp()
 		return
@@ -69,7 +69,7 @@ func (t *tui) loadContext() {
 	sort.SliceStable(items, func(i, j int) bool { return items[i].ID > items[j].ID })
 	t.mu.Lock()
 	defer func() {
-		t.dirty = true
+		t.setDirty()
 		t.mu.Unlock()
 		t.wakeUp()
 	}()
@@ -211,7 +211,7 @@ func (t *tui) contextInput(data []byte) error {
 		i, onItem := ui.ContextItemAt(v, cols, rows, ev.X, ev.Y)
 		if onItem {
 			v.Cursor, v.ClearArmed = i, false
-			t.dirty = true
+			t.setDirty()
 		}
 		t.mu.Unlock()
 		if onButton {
@@ -256,7 +256,7 @@ func (t *tui) moveContextCursor(by int) {
 	}
 	v.Cursor = min(max(v.Cursor+by, 0), len(v.Items)-1)
 	v.ClearArmed = false
-	t.dirty = true
+	t.setDirty()
 }
 
 // contextButton does what a button says, to the chosen item.
@@ -317,7 +317,7 @@ func (t *tui) contextButton(b ui.ContextButton) error {
 			if t.contextView != nil {
 				t.contextView.ClearArmed = true
 			}
-			t.dirty = true
+			t.setDirty()
 			t.mu.Unlock()
 			return nil
 		}
@@ -334,7 +334,7 @@ func (t *tui) setContextMessage(msg string) {
 	if t.contextView != nil {
 		t.contextView.Message = msg
 	}
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 }

@@ -429,9 +429,21 @@ only draws it. It names its binary through `TEND_BIN_PATH`, which the server
 puts in every pane, so the panel is the server's build even when the client is
 another. It asks git in git's porcelain formats, reads a directory only when it
 is opened, reads the disk again every two seconds so an agent's new files show
-up, and opens files through the automation socket: a tab running `$EDITOR`,
+up — less often, up to every six, once nothing has changed and nobody has
+touched the panel for half a minute, with git asked away from its loop — and
+opens files through the automation socket: a tab running `$EDITOR`,
 closing with it, and focused by a focus request because each client decides
 what it looks at.
+
+### Idle costs nothing much
+
+A still session should not spend. The client draws at most every 16ms while
+anything happens, and after half a second with nothing to draw wakes only four
+times a second, to expire messages and toasts; anything that changes the
+screen wakes it at once (`setDirty`). A files panel polls for its own work
+every 500ms when idle instead of every 50ms. Measured on a Mac with one
+session still for thirty seconds, wakeups a second went from 89 to 3 in the
+client, 23 to 1 in a files panel, and 15 to 3 in the server.
 
 ### Reading a chunk of input
 

@@ -60,7 +60,7 @@ func (t *tui) openNavigator() {
 			n.selected = row.Target
 		}
 	}
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 }
@@ -69,7 +69,7 @@ func (t *tui) closeNavigator() {
 	t.mu.Lock()
 	had := t.navigator != nil
 	t.navigator = nil
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	if had {
 		t.wakeUp()
@@ -200,7 +200,7 @@ func (t *tui) moveNavigator(delta int) {
 	}
 	at := min(max(frame.SelectedIndex()+delta, 0), len(frame.Rows)-1)
 	n.selected = frame.Rows[at].Target
-	t.dirty = true
+	t.setDirty()
 }
 
 // acceptNavigator goes where the cursor is, and puts the popup away.
@@ -258,7 +258,7 @@ func (t *tui) toggleNavigatorSpace() {
 	}
 	open[row.Target.Workspace] = !open[row.Target.Workspace]
 	n.scroll = 0
-	t.dirty = true
+	t.setDirty()
 }
 
 // navigatorKeys is herdr's navigator keys: j/k and the arrows move, / searches,
@@ -274,7 +274,7 @@ func (t *tui) navigatorKeys(data []byte) error {
 			return nil
 		}
 		searching := n.searching
-		t.dirty = true
+		t.setDirty()
 		t.mu.Unlock()
 
 		switch key {
@@ -397,7 +397,7 @@ func (t *tui) navigatorMouse(ev ui.MouseEvent) (bool, error) {
 		if hit.Row >= 0 {
 			t.mu.Lock()
 			n.selected = frame.Rows[hit.Row].Target
-			t.dirty = true
+			t.setDirty()
 			t.mu.Unlock()
 		}
 	case ui.MousePress:
@@ -407,12 +407,12 @@ func (t *tui) navigatorMouse(ev ui.MouseEvent) (bool, error) {
 		case hit.Search:
 			t.mu.Lock()
 			n.searching, n.filter = true, ""
-			t.dirty = true
+			t.setDirty()
 			t.mu.Unlock()
 		case hit.Row >= 0:
 			t.mu.Lock()
 			n.selected = frame.Rows[hit.Row].Target
-			t.dirty = true
+			t.setDirty()
 			t.mu.Unlock()
 			if hit.Caret {
 				t.toggleNavigatorSpace()

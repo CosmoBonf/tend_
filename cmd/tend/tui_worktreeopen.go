@@ -36,7 +36,7 @@ func (t *tui) worktreeOpenFrameLocked() *ui.WorktreeOpen {
 func (t *tui) closeWorktreeOpen() {
 	t.mu.Lock()
 	t.worktreeOpen = nil
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 }
@@ -85,7 +85,7 @@ func (t *tui) openWorktreeMenu(workspace uint64, x, y int) {
 		}
 		t.mu.Lock()
 		t.worktreeOpen = &worktreeOpenState{popup: ui.WorktreeOpen{Entries: entries}, workspace: workspace}
-		t.dirty = true
+		t.setDirty()
 		t.mu.Unlock()
 		t.wakeUp()
 	}()
@@ -117,7 +117,7 @@ func (t *tui) submitWorktreeOpen() {
 	}
 	w.popup.Opening, w.popup.Error = true, ""
 	path, workspace, session := w.popup.Entries[i].Path, w.workspace, t.session
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 
@@ -130,7 +130,7 @@ func (t *tui) submitWorktreeOpen() {
 			t.mu.Lock()
 			if t.worktreeOpen != nil {
 				t.worktreeOpen.popup.Opening, t.worktreeOpen.popup.Error = false, err.Error()
-				t.dirty = true
+				t.setDirty()
 			}
 			t.mu.Unlock()
 			t.wakeUp()
@@ -176,7 +176,7 @@ func (t *tui) worktreeOpenKeys(data []byte) {
 			return
 		}
 		opening, searching := w.popup.Opening, w.popup.Searching
-		t.dirty = true
+		t.setDirty()
 		switch {
 		case key == "\x1b" || key == "\x03":
 			if !opening {
@@ -229,7 +229,7 @@ func (t *tui) worktreeOpenMouse(ev ui.MouseEvent) (bool, error) {
 		return false, nil
 	}
 	entry, search, inside := ui.WorktreeOpenAt(w.popup, t.cols, t.rows, ev.X, ev.Y)
-	t.dirty = true
+	t.setDirty()
 	switch ev.Kind {
 	case ui.MouseWheelUp:
 		t.moveWorktreeOpenLocked(-1)

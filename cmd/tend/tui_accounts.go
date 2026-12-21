@@ -54,7 +54,7 @@ func (t *tui) refreshGitHubAccounts(force bool) {
 		list := readGitHubAccounts()
 		t.mu.Lock()
 		t.github = githubAccounts{list: list, read: time.Now()}
-		t.dirty = true
+		t.setDirty()
 		t.mu.Unlock()
 		t.wakeUp()
 	}()
@@ -281,7 +281,7 @@ func (t *tui) reloadAccounts() {
 	}
 	t.mu.Lock()
 	t.config.Accounts, t.config.DefaultAccounts = cfg.Accounts, cfg.DefaultAccounts
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 }
@@ -329,7 +329,7 @@ func (t *tui) setDefaultAccount(agent, name string) {
 	t.mu.Lock()
 	t.config.DefaultAccounts = cfg.DefaultAccounts
 	t.config.Accounts = cfg.Accounts
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 }

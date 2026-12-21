@@ -48,7 +48,7 @@ func (t *tui) openMCPManager() error {
 		t.mcp = &mcpState{tests: map[string][2]string{}}
 	}
 	t.mcpMgr.Loading = true
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 	go t.loadMCP("")
@@ -58,7 +58,7 @@ func (t *tui) openMCPManager() error {
 func (t *tui) closeMCPManager() {
 	t.mu.Lock()
 	t.mcpMgr, t.mcp = nil, nil
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 }
@@ -73,7 +73,7 @@ func (t *tui) loadMCP(message string) {
 	list, err := t.client.MCPList()
 	t.mu.Lock()
 	defer func() {
-		t.dirty = true
+		t.setDirty()
 		t.mu.Unlock()
 		t.wakeUp()
 	}()
@@ -195,7 +195,7 @@ func (t *tui) mcpSay(msg string, alert bool) {
 	t.mu.Lock()
 	if v := t.mcpMgr; v != nil {
 		v.Message, v.Alert, v.Loading = msg, alert, false
-		t.dirty = true
+		t.setDirty()
 	}
 	t.mu.Unlock()
 	t.wakeUp()
@@ -265,7 +265,7 @@ func (t *tui) mcpManagerInput(data []byte) error {
 			if detail {
 				t.mu.Lock()
 				v.Detail = nil
-				t.dirty = true
+				t.setDirty()
 				t.mu.Unlock()
 				continue
 			}
@@ -289,7 +289,7 @@ func (t *tui) mcpManagerInput(data []byte) error {
 		case key == "a":
 			t.mu.Lock()
 			v.Adding, v.AddText = true, ""
-			t.dirty = true
+			t.setDirty()
 			t.mu.Unlock()
 		case key == "d":
 			t.mcpRemove()
@@ -350,13 +350,13 @@ func (t *tui) mcpMouse(ev ui.MouseEvent) error {
 	case inRect(g.Add, ev.X, ev.Y):
 		t.mu.Lock()
 		v.Adding, v.AddText = true, ""
-		t.dirty = true
+		t.setDirty()
 		t.mu.Unlock()
 	case onCell && ev.Button == 0:
 		t.mu.Lock()
 		again := v.Row == row && v.Col == col
 		v.Row, v.Col, v.Detail = row, col, nil
-		t.dirty = true
+		t.setDirty()
 		t.mu.Unlock()
 		// A click on the cell already chosen is space on it, as a click on
 		// the agent manager's chosen row is enter.
@@ -378,7 +378,7 @@ func (t *tui) moveMCP(dRow, dCol int) {
 	v.Row = (v.Row + dRow + len(v.Rows)) % len(v.Rows)
 	v.Col = min(max(v.Col+dCol, 0), len(v.Agents))
 	v.Scroll = ui.MCPManagerScrollFor(v, t.cols, t.rows)
-	t.dirty = true
+	t.setDirty()
 }
 
 // ask puts a question up; enter does what it asks.
@@ -386,7 +386,7 @@ func (t *tui) mcpAsk(question string, do func() error) {
 	t.mu.Lock()
 	if v, st := t.mcpMgr, t.mcp; v != nil && st != nil {
 		v.Confirm, st.pending = question, do
-		t.dirty = true
+		t.setDirty()
 	}
 	t.mu.Unlock()
 	t.wakeUp()
@@ -401,7 +401,7 @@ func (t *tui) mcpAnswer(yes bool) {
 	}
 	do := st.pending
 	v.Confirm, st.pending = "", nil
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	if yes && do != nil {
 		go func() {
@@ -544,7 +544,7 @@ func (t *tui) mcpTestRow(row int) {
 		return
 	}
 	v.Rows[row].Test, v.Rows[row].TestState = i18n.T("testing…"), "running"
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 	go func() {
@@ -574,7 +574,7 @@ func (t *tui) mcpTestRow(row int) {
 					}
 				}
 			}
-			t.dirty = true
+			t.setDirty()
 		}
 		t.mu.Unlock()
 		t.wakeUp()
@@ -643,7 +643,7 @@ func (t *tui) mcpDetail() {
 		lines = append(lines, i18n.T("test: ")+r[0])
 	}
 	v.Detail = lines
-	t.dirty = true
+	t.setDirty()
 }
 
 // mcpAddKey is a key on the line a new server is typed on.
@@ -654,7 +654,7 @@ func (t *tui) mcpAddKey(key string) {
 		t.mu.Unlock()
 		return
 	}
-	t.dirty = true
+	t.setDirty()
 	switch {
 	case key == "\x1b":
 		v.Adding = false
@@ -826,7 +826,7 @@ func (t *tui) mcpHelp() {
 	if v := t.mcpMgr; v != nil {
 		v.Detail = i18n.Lines(ui.MCPHelp)
 		v.Adding, v.Confirm = false, ""
-		t.dirty = true
+		t.setDirty()
 	}
 	t.mu.Unlock()
 	t.wakeUp()
@@ -899,7 +899,7 @@ func (t *tui) mcpMenuAction(arg string) error {
 			v.Col = i + 1
 		}
 	}
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	switch action {
 	case "off", "on", "copy":

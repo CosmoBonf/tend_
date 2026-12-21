@@ -27,6 +27,49 @@ import (
 // Faster than this is invisible; slower is felt while typing.
 const frameInterval = 16 * time.Millisecond
 
+// idleFrameInterval is how often the loop wakes when nothing has changed
+// for a while: for a message or a toast to expire and a delivery to fall
+// due, which a quarter of a second is soon enough for. Waking sixty times a
+// second to find nothing to draw was what a client spent with the session
+// still — a few per cent of a core each, and every one a wakeup the Mac
+// counts against its battery. Anything that changes the screen wakes the
+// loop at once and puts it back to frameInterval.
+const idleFrameInterval = 250 * time.Millisecond
+
+// idleFrames is how many frames with nothing to draw make the loop idle.
+const idleFrames = 30
+
+// framePace decides the frame ticker's period: frameInterval while anything
+// happens, idleFrameInterval after idleFrames frames with nothing to draw.
+type framePace struct {
+	quiet int  // frames in a row with nothing drawn
+	slow  bool // whether the ticker runs at idleFrameInterval
+}
+
+// busy is called when something happened; it returns the period to reset
+// the ticker to, if it changes.
+func (p *framePace) busy() (time.Duration, bool) {
+	p.quiet = 0
+	if !p.slow {
+		return 0, false
+	}
+	p.slow = false
+	return frameInterval, true
+}
+
+// frame is called after each frame, with whether it drew anything.
+func (p *framePace) frame(drawing bool) (time.Duration, bool) {
+	if drawing {
+		return p.busy()
+	}
+	p.quiet++
+	if p.quiet < idleFrames || p.slow {
+		return 0, false
+	}
+	p.slow = true
+	return idleFrameInterval, true
+}
+
 // messageLinger is how long a status message stays before the pane list
 // returns.
 const messageLinger = 3 * time.Second
@@ -495,6 +538,12 @@ func (t *tui) run() error {
 
 	ticker := time.NewTicker(frameInterval)
 	defer ticker.Stop()
+	var pace framePace
+	busy := func() {
+		if d, ok := pace.busy(); ok {
+			ticker.Reset(d)
+		}
+	}
 
 	t.markDirty()
 	for {
@@ -503,6 +552,7 @@ func (t *tui) run() error {
 			if !ok {
 				return nil
 			}
+			busy()
 			if err := t.handleInput(data); err != nil {
 				// What the server refused is said and the session goes on;
 				// only a failure of the client itself ends it.
@@ -520,6 +570,7 @@ func (t *tui) run() error {
 			}
 
 		case <-t.lostConn:
+			busy()
 			if t.detach {
 				return nil
 			}
@@ -528,6 +579,7 @@ func (t *tui) run() error {
 			}
 
 		case <-t.resync:
+			busy()
 			// Something the session describes changed — which agent a pane is
 			// running, what it is doing — and that is not in the pane's output.
 			if err := t.refreshSnapshot(); err != nil {
@@ -536,6 +588,7 @@ func (t *tui) run() error {
 
 		case <-t.wake:
 			// A push arrived; the ticker decides when it becomes a frame.
+			busy()
 
 		case <-ticker.C:
 			if err := t.autoScrollSelection(); err != nil {
@@ -544,8 +597,14 @@ func (t *tui) run() error {
 			t.expireMessage()
 			t.expireToasts()
 			t.deliverDue()
+			t.mu.Lock()
+			drawing := t.dirty || t.autoScroll != 0
+			t.mu.Unlock()
 			if err := t.paint(); err != nil {
 				return err
+			}
+			if d, ok := pace.frame(drawing); ok {
+				ticker.Reset(d)
 			}
 		}
 	}
@@ -668,7 +727,7 @@ func (t *tui) refresh() error {
 		// its last tab and is looking at the space itself.
 		t.mu.Lock()
 		t.rects, t.focus = nil, 0
-		t.dirty = true
+		t.setDirty()
 		t.mu.Unlock()
 		t.requestRepaint()
 		t.markDirty()
@@ -958,7 +1017,7 @@ func (t *tui) rememberFocusLocked() {
 func (t *tui) requestRepaint() {
 	t.mu.Lock()
 	t.repaintAll = true
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 }
@@ -992,7 +1051,7 @@ func (t *tui) refreshSnapshot() error {
 	t.resolveViewLocked()
 	t.revealSidebarLocked()
 	changed := t.tab != before
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 
 	if changed {
@@ -1012,7 +1071,7 @@ func (t *tui) refreshSnapshot() error {
 func (t *tui) Disconnected() {
 	t.mu.Lock()
 	t.offline = true
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 
 	select {
@@ -1036,15 +1095,22 @@ func (t *tui) PaneOutput(pane uint64, data []byte) {
 	}
 	t.mu.Lock()
 	_, _ = screen.Write(data)
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 }
 
 func (t *tui) markDirty() {
 	t.mu.Lock()
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
+}
+
+// setDirty says the screen must be drawn again, and wakes the loop to do it:
+// idle, the loop sleeps a quarter of a second (idleFrameInterval), and what
+// changed would wait for it. The caller holds the lock; waking never blocks.
+func (t *tui) setDirty() {
+	t.dirty = true
 	t.wakeUp()
 }
 
@@ -1337,7 +1403,7 @@ func (t *tui) toggleOverlay(lines []string) {
 	} else {
 		t.overlay = lines
 	}
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 }
@@ -1351,7 +1417,7 @@ func (t *tui) dismissOverlay() bool {
 		return false
 	}
 	t.overlay = nil
-	t.dirty = true
+	t.setDirty()
 	return true
 }
 
@@ -1467,7 +1533,7 @@ func (t *tui) handleTyped(data []byte) error {
 	t.mu.Lock()
 	focus := t.focus
 	offline := t.offline
-	t.dirty = true // the prefix indicator may have changed
+	t.setDirty() // the prefix indicator may have changed
 	t.mu.Unlock()
 
 	if offline {
@@ -1878,7 +1944,7 @@ func (t *tui) command(action ui.Action) error {
 	case ui.CommandResizeMode:
 		t.mu.Lock()
 		t.resizing = !t.resizing
-		t.dirty = true
+		t.setDirty()
 		t.mu.Unlock()
 		return nil
 
@@ -1970,7 +2036,7 @@ func (t *tui) moveFocus(side session.Side, rects []proto.PaneRect, focus uint64)
 	}
 	t.mu.Lock()
 	t.focus = uint64(next)
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 }
@@ -1989,7 +2055,7 @@ func (t *tui) focusStep(rects []proto.PaneRect, focus uint64, step int) {
 	}
 	t.mu.Lock()
 	t.focus = next
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 }
@@ -2110,7 +2176,7 @@ func (t *tui) watchResize() func() {
 				t.mu.Lock()
 				t.cols, t.rows = cols, rows
 				t.repaintAll = true
-				t.dirty = true
+				t.setDirty()
 				t.mu.Unlock()
 				if err := t.refresh(); err != nil {
 					t.setMessage(err.Error(), true)

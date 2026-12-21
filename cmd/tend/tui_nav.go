@@ -58,13 +58,13 @@ func (t *tui) revealSidebarLocked() {
 	if at := ui.SidebarActiveRow(frame.Spaces); at >= 0 {
 		if next := ui.SidebarRevealScroll(frame.Spaces, spaces.Rows, at); next != *t.topScrollLocked() {
 			*t.topScrollLocked() = next
-			t.dirty = true
+			t.setDirty()
 		}
 	}
 	if at := ui.SidebarActiveRow(frame.Agents); at >= 0 && agents.Rows > 0 {
 		if next := ui.SidebarRevealScroll(frame.Agents, agents.Rows, at); next != t.agentsScroll {
 			t.agentsScroll = next
-			t.dirty = true
+			t.setDirty()
 		}
 	}
 }
@@ -1242,14 +1242,14 @@ func (t *tui) navigate(delta int) {
 		t.message, t.alert, t.msgAt = i18n.T(toolLabels[t.nav.tool]), false, time.Now()
 	}
 	t.revealSidebarLocked()
-	t.dirty = true
+	t.setDirty()
 }
 
 // toggleGroup folds a group shut or open.
 func (t *tui) toggleGroup(group string) {
 	t.mu.Lock()
 	t.folded[group] = !t.folded[group]
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 }
@@ -1262,7 +1262,7 @@ func (t *tui) enterNavigate() {
 	t.navigating = true
 	t.nav = t.startTargetLocked()
 	t.revealSidebarLocked()
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 }
@@ -1270,7 +1270,7 @@ func (t *tui) enterNavigate() {
 func (t *tui) leaveNavigate() {
 	t.mu.Lock()
 	t.navigating = false
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 }

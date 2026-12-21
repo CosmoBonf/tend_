@@ -104,7 +104,7 @@ func (t *tui) hoverLink(ev ui.MouseEvent) {
 	changed := (hover == nil) != (t.linkHover == nil) || hover != nil && *hover != *t.linkHover
 	t.linkHover = hover
 	if changed {
-		t.dirty = true
+		t.setDirty()
 	}
 	t.mu.Unlock()
 	if changed {

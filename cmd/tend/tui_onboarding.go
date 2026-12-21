@@ -59,7 +59,7 @@ func (t *tui) startOnboarding() {
 	}
 	t.onboarding = true
 	t.overlay = onboardingLines(t.config, t.keys.Bindings)
-	t.dirty = true
+	t.setDirty()
 }
 
 func (t *tui) onboardingUp() bool {
@@ -106,7 +106,7 @@ func (t *tui) completeOnboarding() error {
 	t.overlay = nil
 	f := false
 	t.config.Onboarding = &f
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 
 	if err := t.openSettings(); err != nil {

@@ -58,7 +58,7 @@ func (t *tui) openSideBySide(target uint64) {
 	t.sideBySide = &sideBySideState{target: target, popup: ui.SideBySide{
 		SSH: t.sideBySideSSHLocked(target),
 	}}
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 }
@@ -66,7 +66,7 @@ func (t *tui) openSideBySide(target uint64) {
 func (t *tui) closeSideBySide() {
 	t.mu.Lock()
 	t.sideBySide = nil
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 }
@@ -120,7 +120,7 @@ func (t *tui) sideBySideKeys(data []byte) {
 			return
 		}
 		s := &t.sideBySide.popup
-		t.dirty = true
+		t.setDirty()
 		switch {
 		case key == "\x1b" || key == "\x03":
 			t.sideBySide = nil
@@ -168,7 +168,7 @@ func (t *tui) sideBySideMouse(ev ui.MouseEvent) (bool, error) {
 	}
 	s := &t.sideBySide.popup
 	hit := ui.SideBySideAt(*s, t.cols, t.rows, ev.X, ev.Y)
-	t.dirty = true
+	t.setDirty()
 	switch ev.Kind {
 	case ui.MouseWheelUp:
 		t.moveSideBySideLocked(-1)
@@ -220,7 +220,7 @@ func (t *tui) bringSideBySide(below bool) {
 		if t.sideBySide != nil && err != nil {
 			t.sideBySide.popup.Error = refusalText(err)
 		}
-		t.dirty = true
+		t.setDirty()
 		t.mu.Unlock()
 		t.wakeUp()
 		return

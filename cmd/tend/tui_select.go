@@ -65,7 +65,7 @@ func (t *tui) beginSelection(ev ui.MouseEvent) bool {
 		Scroll:   t.selectionScrollLocked(pane),
 		Dragging: true,
 	}
-	t.dirty = true
+	t.setDirty()
 	return true
 }
 
@@ -92,7 +92,7 @@ func (t *tui) dragSelection(ev ui.MouseEvent) bool {
 	if x != t.sel.CursorX || y != t.sel.CursorY || block != t.sel.Block {
 		t.sel.CursorX, t.sel.CursorY = x, y
 		t.sel.Block = block
-		t.dirty = true
+		t.setDirty()
 	}
 	return true
 }
@@ -112,7 +112,7 @@ func (t *tui) endSelection() bool {
 		// does not leave a one-cell mark behind.
 		t.sel = nil
 	}
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 
 	if sel.Empty() {
@@ -153,7 +153,7 @@ func (t *tui) clearSelection() {
 	had := t.sel != nil
 	t.sel = nil
 	if had {
-		t.dirty = true
+		t.setDirty()
 	}
 	t.mu.Unlock()
 	if had {
@@ -321,7 +321,7 @@ func (t *tui) autoScrollSelection() error {
 	}
 	t.sel.AnchorY += moved
 	t.sel.Scroll = t.selectionScrollLocked(pane)
-	t.dirty = true
+	t.setDirty()
 	return nil
 }
 
@@ -466,7 +466,7 @@ func (t *tui) selectWord(ev ui.MouseEvent) bool {
 	t.sel = &ui.Selection{
 		Pane: pane, AnchorX: from, AnchorY: y, CursorX: to, CursorY: y, Scroll: scroll,
 	}
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 

@@ -42,7 +42,7 @@ func (t *tui) openSessions() error {
 		t.sessions = &ui.SessionsView{Marked: map[string]bool{}}
 	}
 	t.sessions.Loading = true
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 	go t.loadSessions("")
@@ -58,7 +58,7 @@ func (t *tui) loadSessions(message string) {
 			v.Loading = false
 			v.Message = i18n.T("this server is older than the sessions list; ") + handoffCommand(t.session) + i18n.T(" moves it to this build")
 		}
-		t.dirty = true
+		t.setDirty()
 		t.mu.Unlock()
 		t.wakeUp()
 		return
@@ -66,7 +66,7 @@ func (t *tui) loadSessions(message string) {
 	res, err := t.client.AgentSessions()
 	t.mu.Lock()
 	defer func() {
-		t.dirty = true
+		t.setDirty()
 		t.mu.Unlock()
 		t.wakeUp()
 	}()
@@ -134,7 +134,7 @@ func (t *tui) filterSessionsLocked() {
 func (t *tui) closeSessions() {
 	t.mu.Lock()
 	t.sessions = nil
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 }
@@ -178,7 +178,7 @@ func (t *tui) sessionsInput(data []byte) error {
 			t.mu.Lock()
 			again := v.Cursor == i && !v.Confirm
 			v.Cursor, v.Confirm = i, false
-			t.dirty = true
+			t.setDirty()
 			t.mu.Unlock()
 			// A click on the one already chosen resumes it.
 			if again {
@@ -203,7 +203,7 @@ func (t *tui) sessionsInput(data []byte) error {
 				t.closeSessions()
 				return nil
 			}
-			t.dirty = true
+			t.setDirty()
 			t.mu.Unlock()
 		case "\r", "\n":
 			if t.sessionsConfirming() {
@@ -268,7 +268,7 @@ func (t *tui) editSessionQuery(edit func(string) string) {
 	if utf8.ValidString(v.Query) {
 		t.filterSessionsLocked()
 	}
-	t.dirty = true
+	t.setDirty()
 }
 
 func (t *tui) moveSessionCursor(by int) {
@@ -281,7 +281,7 @@ func (t *tui) moveSessionCursor(by int) {
 	v.Cursor = max(min(v.Cursor+by, len(v.Shown)-1), 0)
 	v.Confirm = false
 	v.Scroll = ui.SessionsScrollFor(v, t.cols, t.rows)
-	t.dirty = true
+	t.setDirty()
 }
 
 // markSession marks the one under the cursor, or unmarks it, and moves on,
@@ -340,7 +340,7 @@ func (t *tui) markShownSessions(olderThan time.Duration) {
 	default:
 		v.Message = fmt.Sprintf(i18n.T("marked %d — ctrl+d deletes them"), len(pick))
 	}
-	t.dirty = true
+	t.setDirty()
 }
 
 // sessionsToDeleteLocked is what a delete takes: the marked ones, or with
@@ -379,11 +379,11 @@ func (t *tui) askDeleteSessions() {
 	}
 	if len(ids) == 1 && len(v.Marked) == 0 && v.Shown[v.Cursor].Pane != 0 {
 		v.Message = fmt.Sprintf(i18n.T("that session is open in pane %d; close it there first"), v.Shown[v.Cursor].Pane)
-		t.dirty = true
+		t.setDirty()
 		return
 	}
 	v.Confirm = true
-	t.dirty = true
+	t.setDirty()
 }
 
 // deleteSessions deletes what was asked about, and reads the list again
@@ -395,7 +395,7 @@ func (t *tui) deleteSessions() {
 		v.Confirm = false
 		v.Loading = true
 	}
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 	if len(ids) == 0 {
@@ -465,7 +465,7 @@ func (t *tui) resumeSession() error {
 		if t.sessions != nil {
 			t.sessions.Message = i18n.T("tend does not know how to resume a ") + e.Agent + i18n.T(" session")
 		}
-		t.dirty = true
+		t.setDirty()
 		t.mu.Unlock()
 		return nil
 	}
@@ -480,7 +480,7 @@ func (t *tui) resumeSession() error {
 		if t.sessions != nil {
 			t.sessions.Message = i18n.T("cannot resume here: ") + e.Unreachable + i18n.T(" — copied what resumes it where it can: ") + command
 		}
-		t.dirty = true
+		t.setDirty()
 		t.mu.Unlock()
 		return nil
 	}
@@ -501,7 +501,7 @@ func (t *tui) resumeSession() error {
 		if t.sessions != nil {
 			t.sessions.Message = i18n.T("could not resume it: ") + err.Error()
 		}
-		t.dirty = true
+		t.setDirty()
 		t.mu.Unlock()
 		return nil
 	}
@@ -540,7 +540,7 @@ func (t *tui) continueSession() {
 		if t.sessions != nil {
 			t.sessions.Message = i18n.T("only Claude Code's conversations can be handed on so far")
 		}
-		t.dirty = true
+		t.setDirty()
 		t.mu.Unlock()
 		return
 	}

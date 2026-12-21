@@ -30,7 +30,7 @@ func (t *tui) setIssueMode(pullRequests bool) {
 	v.Filter, v.Cursor, v.Scroll = 0, 0, 0
 	v.Message = ""
 	seq := t.askIssuesLocked()
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	go t.loadIssues(seq)
 }
@@ -44,7 +44,7 @@ func (t *tui) loadPRs(seq int, params proto.GitHubIssuesParams) {
 	res, err := t.client.GitHubPRs(params)
 	t.mu.Lock()
 	defer func() {
-		t.dirty = true
+		t.setDirty()
 		t.mu.Unlock()
 		t.wakeUp()
 	}()
@@ -90,7 +90,7 @@ func (t *tui) loadPRChecks(seq int, params proto.GitHubIssuesParams) {
 	}
 	t.mu.Lock()
 	defer func() {
-		t.dirty = true
+		t.setDirty()
 		t.mu.Unlock()
 		t.wakeUp()
 	}()
@@ -135,14 +135,14 @@ func (t *tui) showPR(p ui.PREntry, reload bool) {
 	}
 	t.issueState.detailSeq++
 	seq, repo := t.issueState.detailSeq, t.repoOfLocked(p.Repo)
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 	go func() {
 		d, err := t.client.GitHubPR(repo, p.Number)
 		t.mu.Lock()
 		defer func() {
-			t.dirty = true
+			t.setDirty()
 			t.mu.Unlock()
 			t.wakeUp()
 		}()
@@ -193,7 +193,7 @@ func (t *tui) prDetailKey(key string) {
 			v.Message = ""
 		}
 		t.issueState.detailSeq++
-		t.dirty = true
+		t.setDirty()
 		t.mu.Unlock()
 	case "\x1b[A", "k":
 		t.scrollIssue(-1)
@@ -228,7 +228,7 @@ func (t *tui) askPRMerge() {
 	defer t.mu.Unlock()
 	if v := t.issues; v != nil && v.PR != nil && !v.PR.Loading && v.PR.State == "open" {
 		v.Confirm = "merge"
-		t.dirty = true
+		t.setDirty()
 	}
 }
 
@@ -247,7 +247,7 @@ func (t *tui) askPRState() {
 	case "closed":
 		v.Confirm = "reopenpr"
 	}
-	t.dirty = true
+	t.setDirty()
 }
 
 // prConfirmKey answers a question about the open pull request.
@@ -291,7 +291,7 @@ func (t *tui) prAction(action, method string) {
 	}
 	repo, number := t.repoOfLocked(v.PR.Repo), v.PR.Number
 	v.Message = i18n.T("asking…")
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 	go func() {
@@ -312,7 +312,7 @@ func (t *tui) prAction(action, method string) {
 			}
 		}
 		seq := t.askIssuesLocked()
-		t.dirty = true
+		t.setDirty()
 		t.mu.Unlock()
 		t.wakeUp()
 		if err == nil {
@@ -335,7 +335,7 @@ func (t *tui) loadLinkedPRs(seq int, repo string, number int) {
 	prs, err := t.client.GitHubIssuePRs(repo, number, dir)
 	t.mu.Lock()
 	defer func() {
-		t.dirty = true
+		t.setDirty()
 		t.mu.Unlock()
 		t.wakeUp()
 	}()
@@ -356,7 +356,7 @@ func (t *tui) openLinkedPR() {
 	if v == nil || v.Detail == nil || len(v.Detail.Linked) == 0 {
 		if v != nil && v.Detail != nil {
 			v.Message = fmt.Sprintf(i18n.T("#%d has no pull request yet"), v.Detail.Number)
-			t.dirty = true
+			t.setDirty()
 		}
 		t.mu.Unlock()
 		return
@@ -416,7 +416,7 @@ func (t *tui) goToPRWorktree() {
 		if v := t.issues; v != nil {
 			v.Message = message
 		}
-		t.dirty = true
+		t.setDirty()
 		t.mu.Unlock()
 		t.wakeUp()
 	}()

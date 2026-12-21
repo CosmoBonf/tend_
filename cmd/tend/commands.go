@@ -55,7 +55,7 @@ func (t *tui) runCustomCommand(i int) error {
 	t.mu.Lock()
 	t.transient = &transientPane{pane: pane, previous: focus, previousZoom: zoom}
 	t.focus, t.zoom = pane, true
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	return t.refresh()
 }

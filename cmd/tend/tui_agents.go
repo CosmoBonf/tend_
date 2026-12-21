@@ -40,7 +40,7 @@ func (t *tui) openAgentManager() error {
 	t.mu.Lock()
 	t.agentMgr = &ui.AgentManagerView{Loading: true}
 	t.agentStatus = nil
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 	go t.loadAgents()
@@ -55,7 +55,7 @@ func (t *tui) loadAgents() {
 			t.agentMgr.Loading = false
 			t.agentMgr.Message = i18n.T("this server is older than the agent manager; tend handoff moves it to this build")
 		}
-		t.dirty = true
+		t.setDirty()
 		t.mu.Unlock()
 		t.wakeUp()
 		return
@@ -75,7 +75,7 @@ func (t *tui) loadAgents() {
 	})
 	t.mu.Lock()
 	defer func() {
-		t.dirty = true
+		t.setDirty()
 		t.mu.Unlock()
 		t.wakeUp()
 	}()
@@ -114,7 +114,7 @@ func (t *tui) loadAgents() {
 func (t *tui) closeAgentManager() {
 	t.mu.Lock()
 	t.agentMgr = nil
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 }
@@ -156,7 +156,7 @@ func (t *tui) agentManagerInput(data []byte) error {
 			t.mu.Lock()
 			again := v.Cursor == i
 			v.Cursor = i
-			t.dirty = true
+			t.setDirty()
 			t.mu.Unlock()
 			// A click on the one already chosen is enter on it.
 			if again {
@@ -172,7 +172,7 @@ func (t *tui) agentManagerInput(data []byte) error {
 			t.mu.Lock()
 			if v := t.agentMgr; v != nil && v.Confirm {
 				v.Confirm = false
-				t.dirty = true
+				t.setDirty()
 				t.mu.Unlock()
 				continue
 			}
@@ -209,7 +209,7 @@ func (t *tui) moveAgentCursor(by int) {
 	v.Cursor = (v.Cursor + by + len(v.Agents)) % len(v.Agents)
 	v.Confirm = false
 	v.Scroll = ui.AgentManagerScrollFor(v, t.cols, t.rows)
-	t.dirty = true
+	t.setDirty()
 }
 
 // agentEnter is enter on the chosen agent: an installed one says where it
@@ -237,7 +237,7 @@ func (t *tui) agentEnter() error {
 		t.mu.Unlock()
 		return t.installAgent(a)
 	}
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	return nil
 }
@@ -258,7 +258,7 @@ func (t *tui) installAgent(a proto.AgentStatus) error {
 			t.agentMgr.Confirm = false
 			t.agentMgr.Message = i18n.T("could not start the install: ") + err.Error()
 		}
-		t.dirty = true
+		t.setDirty()
 		t.mu.Unlock()
 		return nil
 	}

@@ -120,7 +120,7 @@ func (t *tui) startPrompt(kind promptKind) {
 		}
 		t.promptText = tildeHome(t.promptText)
 	}
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 }
@@ -143,7 +143,7 @@ func (t *tui) prompting() bool {
 func (t *tui) cancelPrompt() {
 	t.mu.Lock()
 	t.prompt, t.promptText, t.promptPristine = promptNone, "", false
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 }
@@ -176,7 +176,7 @@ func (t *tui) promptKeys(data []byte) (bool, error) {
 				// Backspace on the seed keeps it and starts editing, rather
 				// than deleting a character of something about to be replaced.
 				t.promptPristine = false
-				t.dirty = true
+				t.setDirty()
 				t.mu.Unlock()
 				continue
 			}
@@ -186,7 +186,7 @@ func (t *tui) promptKeys(data []byte) (bool, error) {
 				runes := []rune(t.promptText)
 				t.promptText = string(runes[:len(runes)-1])
 			}
-			t.dirty = true
+			t.setDirty()
 			t.mu.Unlock()
 			continue
 		}
@@ -208,7 +208,7 @@ func (t *tui) promptKeys(data []byte) (bool, error) {
 			t.promptText += key
 		}
 		t.promptChoice = -1
-		t.dirty = true
+		t.setDirty()
 		t.mu.Unlock()
 	}
 	t.wakeUp()
@@ -226,7 +226,7 @@ func (t *tui) stepPromptChoice(by int) {
 	t.promptChoice = max(min(t.promptChoice+by, len(t.urlHistory)-1), 0)
 	t.promptText = t.urlHistory[t.promptChoice]
 	t.promptPristine = true
-	t.dirty = true
+	t.setDirty()
 }
 
 // promptMouse is a press on the prompt's list: a page opened before opens
@@ -248,7 +248,7 @@ func (t *tui) promptMouse(ev ui.MouseEvent) bool {
 	}
 	url := t.urlHistory[i]
 	t.prompt, t.promptText, t.promptPristine = promptNone, "", false
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 	go t.openInBrowser(url)
@@ -260,7 +260,7 @@ func (t *tui) commitPrompt() error {
 	kind, name := t.prompt, strings.TrimSpace(t.promptText)
 	tab, ws, group, pane := t.tab, t.workspace, t.promptGroup, t.focus
 	t.prompt, t.promptText, t.promptPristine = promptNone, "", false
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 

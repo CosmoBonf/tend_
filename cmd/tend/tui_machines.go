@@ -128,7 +128,7 @@ func (l *endpointLink) fetch() {
 		}
 		l.t.mu.Lock()
 		l.e.snap, l.e.have = snap, true
-		l.t.dirty = true
+		l.t.setDirty()
 		l.t.mu.Unlock()
 		l.t.wakeUp()
 	}()
@@ -223,7 +223,7 @@ func (t *tui) applyCatalog(catalog machines.Catalog) {
 				watch = append(watch, e)
 			}
 		}
-		t.dirty = true
+		t.setDirty()
 		t.mu.Unlock()
 		for _, e := range watch {
 			t.watchEndpoint(ms, e)
@@ -295,7 +295,7 @@ func (t *tui) applyCatalog(catalog machines.Catalog) {
 		list = append(list, e)
 	}
 	ms.endpoints = append(list, extra...)
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 
 	for _, c := range closing {
@@ -407,7 +407,7 @@ func (t *tui) watchEndpoint(ms *machinesState, e *endpoint) {
 				t.mu.Lock()
 				if e.stop == retired {
 					e.status = ui.MachineReconnecting
-					t.dirty = true
+					t.setDirty()
 				}
 				t.mu.Unlock()
 				t.wakeUp()
@@ -432,7 +432,7 @@ func (t *tui) watchEndpoint(ms *machinesState, e *endpoint) {
 			default:
 				e.client, e.link, e.status = c, link, ui.MachineOnline
 			}
-			t.dirty = true
+			t.setDirty()
 			t.mu.Unlock()
 			if stopped {
 				_ = c.Close()
@@ -461,7 +461,7 @@ func (t *tui) watchEndpoint(ms *machinesState, e *endpoint) {
 			} else if !shown {
 				e.status = ui.MachineReconnecting
 			}
-			t.dirty = true
+			t.setDirty()
 			t.mu.Unlock()
 			if shown {
 				return
@@ -484,7 +484,7 @@ func (t *tui) setEndpointStatus(e *endpoint, status string) {
 	t.mu.Lock()
 	if e.status != status {
 		e.status = status
-		t.dirty = true
+		t.setDirty()
 	}
 	t.mu.Unlock()
 	t.wakeUp()
@@ -593,7 +593,7 @@ func (t *tui) clickMachine(id string) error {
 	}
 	if id == t.machines.active {
 		t.machines.folded[id] = !t.machines.folded[id]
-		t.dirty = true
+		t.setDirty()
 		t.mu.Unlock()
 		t.wakeUp()
 		return nil
@@ -612,7 +612,7 @@ func (t *tui) toggleRemoteGroup(machine, group string) {
 			t.machines.remoteFolded[machine] = groups
 		}
 		groups[group] = !groups[group]
-		t.dirty = true
+		t.setDirty()
 	}
 	t.mu.Unlock()
 	t.wakeUp()
@@ -689,7 +689,7 @@ func (t *tui) switchMachine(id string, workspace, pane uint64) error {
 	t.sizes = make(map[uint64]ui.Rect)
 	t.tabFocus = nil
 	t.workspace, t.tab, t.focus, t.zoom = workspace, 0, 0, false
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 
 	switch {

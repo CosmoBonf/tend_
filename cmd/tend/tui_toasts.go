@@ -47,7 +47,7 @@ func (t *tui) pushToast(kind, title, body string, pane uint64) {
 func (t *tui) pushToastOn(machine, kind, title, body string, pane uint64) {
 	t.mu.Lock()
 	defer func() {
-		t.dirty = true
+		t.setDirty()
 		t.mu.Unlock()
 		t.wakeUp()
 	}()
@@ -97,7 +97,7 @@ func (t *tui) expireToasts() {
 	defer t.mu.Unlock()
 	if now := time.Now(); t.toast != nil && now.After(t.toast.deadline) {
 		t.promoteToastLocked(now)
-		t.dirty = true
+		t.setDirty()
 	}
 }
 
@@ -127,7 +127,7 @@ func (t *tui) clickToast(x, y int) (bool, error) {
 	}
 	pane, machine := t.toast.pane, t.toast.machine
 	t.promoteToastLocked(time.Now())
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 	return true, t.goToNotice(machine, pane)

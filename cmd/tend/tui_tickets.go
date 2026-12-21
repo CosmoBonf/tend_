@@ -139,7 +139,7 @@ func (t *tui) openTickets() error {
 	t.showTicketSourceLocked()
 	v.Loading = v.Connected
 	session, pane := t.session, t.ticketState.pane
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 	if fresh {
@@ -153,7 +153,7 @@ func (t *tui) closeTickets() {
 	t.tickets = nil
 	t.ticketState.seq++
 	t.ticketState.detailSeq++
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 }
@@ -164,7 +164,7 @@ func (t *tui) ticketsSay(message string) {
 	if t.tickets != nil {
 		t.tickets.Message = message
 	}
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 }
@@ -212,7 +212,7 @@ func (t *tui) findTicketsFolder(session string, pane uint64) {
 	}
 	t.showTicketSourceLocked()
 	connected, want := v.Connected, t.ticketState.want
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 	if !connected {
@@ -255,7 +255,7 @@ func (t *tui) loadTicketScopes() {
 		}
 	}
 	t.showTicketLinkLocked()
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 	if want != "" {
@@ -278,14 +278,14 @@ func (t *tui) reloadTickets() {
 	filter := tickets.Filters[max(min(v.Filter, len(tickets.Filters)-1), 0)]
 	query := v.Query
 	v.Loading = true
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 	go func() {
 		items, err := c.List(scope, filter, query)
 		t.mu.Lock()
 		defer func() {
-			t.dirty = true
+			t.setDirty()
 			t.mu.Unlock()
 			t.wakeUp()
 		}()
@@ -356,14 +356,14 @@ func (t *tui) openTicket() {
 	t.ticketState.detail = nil
 	t.ticketState.detailSeq++
 	seq := t.ticketState.detailSeq
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 	go func() {
 		d, err := c.Get(item.Ref)
 		t.mu.Lock()
 		defer func() {
-			t.dirty = true
+			t.setDirty()
 			t.mu.Unlock()
 			t.wakeUp()
 		}()
@@ -507,12 +507,12 @@ func (t *tui) sendTicketComment() {
 	text := strings.TrimSpace(v.Input.Text)
 	if text == "" {
 		v.Input = nil
-		t.dirty = true
+		t.setDirty()
 		t.mu.Unlock()
 		return
 	}
 	v.Input.Sending = true
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	go func() {
 		err := c.Comment(item.Ref, text)
@@ -528,7 +528,7 @@ func (t *tui) sendTicketComment() {
 				v.Message = i18n.T("commented on ") + item.Key
 			}
 		}
-		t.dirty = true
+		t.setDirty()
 		t.mu.Unlock()
 		t.wakeUp()
 		if err == nil {
@@ -574,7 +574,7 @@ func (t *tui) useTicketSource(i int) {
 	v.Detail, v.Message = nil, ""
 	t.ticketState.scopes, t.ticketState.items, t.ticketState.detail = nil, nil, nil
 	t.showTicketSourceLocked()
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	go func() {
 		if err := config.Set("tickets", "source", config.Quote(name)); err != nil {
@@ -642,7 +642,7 @@ func (t *tui) toggleTicketLink() {
 		}
 		t.mu.Lock()
 		t.showTicketLinkLocked()
-		t.dirty = true
+		t.setDirty()
 		t.mu.Unlock()
 		t.ticketsSay(message)
 	}()
@@ -661,7 +661,7 @@ func (t *tui) openTicketsConnect() {
 		kinds = append(kinds, string(k))
 	}
 	t.tickets.Connect = &ui.TicketsConnect{Kinds: kinds, Field: 3, URL: "https://"}
-	t.dirty = true
+	t.setDirty()
 }
 
 func (t *tui) openTicketsManage() {
@@ -679,7 +679,7 @@ func (t *tui) openTicketsManage() {
 	_, at, _ := t.ticketSourceLocked()
 	v.Manage = &ui.ErrorsManage{Title: i18n.T("tracker accounts"), Subtitle: i18n.T("the accounts kept; the panel shows one at a time"), Cursor: at}
 	t.showTicketSourceLocked()
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 }
@@ -692,7 +692,7 @@ func (t *tui) ticketsManageKey(key string) {
 		return
 	}
 	m := v.Manage
-	t.dirty = true
+	t.setDirty()
 	if m.Confirm {
 		m.Confirm = false
 		if key == "\r" || key == "\n" {
@@ -746,7 +746,7 @@ func (t *tui) removeTicketSource(src config.NamedTicketSource) {
 			if v != nil && v.Manage != nil {
 				v.Manage.Message = i18n.T("could not remove it: ") + err.Error()
 			}
-			t.dirty = true
+			t.setDirty()
 			t.mu.Unlock()
 			t.wakeUp()
 			return
@@ -774,7 +774,7 @@ func (t *tui) removeTicketSource(src config.NamedTicketSource) {
 				v.Tickets, v.Scopes, v.Message = nil, nil, i18n.T("removed ")+src.Name+i18n.T("; no account is kept")
 			}
 		}
-		t.dirty = true
+		t.setDirty()
 		t.mu.Unlock()
 		t.wakeUp()
 	}()
@@ -854,7 +854,7 @@ func (t *tui) ticketsConnectKey(key string) {
 		}
 	}
 	c.Error = ""
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	if save {
 		t.saveTicketsConnect()
@@ -894,19 +894,19 @@ func (t *tui) saveTicketsConnect() {
 		acct.Email = strings.TrimSpace(c.Email)
 		if acct.URL == "" || acct.URL == "https:" || acct.URL == "http:" {
 			c.Error = i18n.T("Jira needs its site's address")
-			t.dirty = true
+			t.setDirty()
 			t.mu.Unlock()
 			return
 		}
 	}
 	if acct.Token == "" {
 		c.Error = i18n.T("a token, please")
-		t.dirty = true
+		t.setDirty()
 		t.mu.Unlock()
 		return
 	}
 	c.Testing = true
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 	go func() {
@@ -949,7 +949,7 @@ func (t *tui) saveTicketsConnect() {
 		}
 		if err != nil {
 			v.Connect.Testing, v.Connect.Error = false, err.Error()
-			t.dirty = true
+			t.setDirty()
 			t.mu.Unlock()
 			t.wakeUp()
 			return
@@ -1035,7 +1035,7 @@ func (t *tui) ticketsInput(data []byte) error {
 		case confirming:
 			t.mu.Lock()
 			v.Confirm = false
-			t.dirty = true
+			t.setDirty()
 			t.mu.Unlock()
 			if key == "\r" || key == "\n" || key == "y" {
 				t.markTicketDone()
@@ -1085,7 +1085,7 @@ func (t *tui) ticketInputKey(key string) {
 			v.Input.Text += key
 		}
 	}
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 }
 
@@ -1097,7 +1097,7 @@ func (t *tui) ticketsAction(id string) bool {
 		if v := t.tickets; v != nil {
 			f(v)
 		}
-		t.dirty = true
+		t.setDirty()
 		t.mu.Unlock()
 	}
 	// Mark done asks first; a second click on it is the answer, as enter is,
@@ -1107,7 +1107,7 @@ func (t *tui) ticketsAction(id string) bool {
 	confirming := t.tickets != nil && t.tickets.Confirm
 	if confirming {
 		t.tickets.Confirm = false
-		t.dirty = true
+		t.setDirty()
 	}
 	t.mu.Unlock()
 	if confirming && id == ui.TicketsDone {
@@ -1272,7 +1272,7 @@ func (t *tui) ticketListKey(key string) bool {
 		if v := t.tickets; v != nil && v.Cursor < len(v.Tickets) {
 			v.Confirm = true
 		}
-		t.dirty = true
+		t.setDirty()
 		t.mu.Unlock()
 	case "\x0f": // ctrl+o
 		t.openTicketInBrowser()
@@ -1303,7 +1303,7 @@ func (t *tui) editTicketQuery(edit func(string) string) {
 	v.Query = edit(v.Query)
 	t.ticketState.seq++
 	seq := t.ticketState.seq
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	time.AfterFunc(issueSearchDelay, func() {
 		t.mu.Lock()
@@ -1324,7 +1324,7 @@ func (t *tui) ticketDetailKey(key string) bool {
 		}
 		t.ticketState.detail = nil
 		t.ticketState.detailSeq++
-		t.dirty = true
+		t.setDirty()
 		t.mu.Unlock()
 	case "\x1b[A", "k":
 		t.scrollTicket(-1)
@@ -1343,14 +1343,14 @@ func (t *tui) ticketDetailKey(key string) bool {
 		if v := t.tickets; v != nil {
 			v.Input = &ui.TicketsInput{}
 		}
-		t.dirty = true
+		t.setDirty()
 		t.mu.Unlock()
 	case "x":
 		t.mu.Lock()
 		if v := t.tickets; v != nil {
 			v.Confirm = true
 		}
-		t.dirty = true
+		t.setDirty()
 		t.mu.Unlock()
 	case "o", "\x0f":
 		t.openTicketInBrowser()
@@ -1367,7 +1367,7 @@ func (t *tui) moveTicketCursor(by int) {
 	}
 	v.Cursor = max(min(v.Cursor+by, len(v.Tickets)-1), 0)
 	v.Scroll = ui.TicketsScrollFor(v, t.cols, t.rows)
-	t.dirty = true
+	t.setDirty()
 }
 
 func (t *tui) scrollTicket(by int) {
@@ -1379,5 +1379,5 @@ func (t *tui) scrollTicket(by int) {
 	}
 	v.Detail.Scroll = max(v.Detail.Scroll+by, 0)
 	v.Detail.Scroll = ui.ClampTicketScroll(v, t.cols, t.rows, t.theme)
-	t.dirty = true
+	t.setDirty()
 }

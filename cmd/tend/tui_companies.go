@@ -141,7 +141,7 @@ func (t *tui) chooseCompany(id uint64) error {
 		t.rememberFocusLocked()
 		t.workspace, t.tab, t.focus, t.zoom = move, 0, 0, false
 	}
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 	if move != 0 {
@@ -173,7 +173,7 @@ func (t *tui) openCompanies() error {
 		}
 	}
 	v.Scroll = ui.CompaniesScrollFor(v, t.cols, t.rows)
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 	return nil
@@ -182,7 +182,7 @@ func (t *tui) openCompanies() error {
 func (t *tui) closeCompanies() {
 	t.mu.Lock()
 	t.companies = nil
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 }
@@ -351,7 +351,7 @@ func (t *tui) companiesMouse(ev ui.MouseEvent) error {
 		again = v.Cursor == i && !v.Confirm && v.Naming == ui.CompanyNamingNone
 		v.Cursor, v.Confirm = i, false
 	}
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	if again {
 		// A click on the company already under the cursor switches to it.
@@ -367,7 +367,7 @@ func (t *tui) companiesKey(key string) error {
 		t.mu.Unlock()
 		return nil
 	}
-	t.dirty = true
+	t.setDirty()
 
 	if v.Naming != ui.CompanyNamingNone {
 		switch key {
@@ -515,7 +515,7 @@ func (t *tui) nameCompany(naming ui.CompanyNaming, target uint64, name string) e
 		v.Message = ""
 		t.fillCompaniesLocked()
 	}
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	return nil
 }
@@ -536,7 +536,7 @@ func (t *tui) moveCompanyCursor(by int) {
 		v.Confirm = false
 	}
 	v.Scroll = ui.CompaniesScrollFor(v, t.cols, t.rows)
-	t.dirty = true
+	t.setDirty()
 }
 
 // companiesSay puts a line under the list.
@@ -545,7 +545,7 @@ func (t *tui) companiesSay(message string) {
 	if v := t.companies; v != nil {
 		v.Message = message
 	}
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 }

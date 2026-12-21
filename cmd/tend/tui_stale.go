@@ -106,7 +106,7 @@ func (t *tui) showMismatch(m mismatch) {
 	t.staleServer = true
 	t.canRestart = !m.serverAhead
 	t.overlay = staleServerOverlay(m, version, t.session)
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 }
@@ -184,7 +184,7 @@ func (t *tui) dismissStaleServer() {
 	t.mu.Lock()
 	t.staleServer = false
 	t.overlay = nil
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 }

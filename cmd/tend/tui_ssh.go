@@ -243,7 +243,7 @@ func (t *tui) topScrollLocked() *int {
 func (t *tui) switchList() {
 	t.mu.Lock()
 	t.ssh.list = !t.ssh.list
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 }
@@ -289,7 +289,7 @@ func (t *tui) dragSSH(ev ui.MouseEvent) bool {
 	}
 	if on != t.ssh.dropOn {
 		t.ssh.dropOn, t.ssh.dropGroup = on, group
-		t.dirty = true
+		t.setDirty()
 	}
 	t.mu.Unlock()
 	t.wakeUp()
@@ -303,7 +303,7 @@ func (t *tui) dropSSH() (bool, error) {
 	t.mu.Lock()
 	id, moved, on, group := t.ssh.drag, t.ssh.moved, t.ssh.dropOn, t.ssh.dropGroup
 	t.ssh.drag, t.ssh.moved, t.ssh.dropOn, t.ssh.dropGroup = "", false, "", ""
-	t.dirty = true
+	t.setDirty()
 	second := !moved && id != "" && t.ssh.picked == id
 	if !moved && id != "" {
 		t.ssh.picked = id
@@ -336,7 +336,7 @@ func (t *tui) toggleSSHGroup(group string) {
 		t.ssh.folded = make(map[string]bool)
 	}
 	t.ssh.folded[group] = !t.ssh.folded[group]
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 }
@@ -514,7 +514,7 @@ func (t *tui) openSSHFormAt(id string, duplicate bool, group string, focus int) 
 		f.Focus = focus
 	}
 	t.ssh.form = f
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 }
@@ -522,7 +522,7 @@ func (t *tui) openSSHFormAt(id string, duplicate bool, group string, focus int) 
 func (t *tui) closeSSHForm() {
 	t.mu.Lock()
 	t.ssh.form = nil
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 }
@@ -531,7 +531,7 @@ func (t *tui) closeSSHForm() {
 func (t *tui) saveSSHForm() {
 	t.mu.Lock()
 	defer func() {
-		t.dirty = true
+		t.setDirty()
 		t.mu.Unlock()
 		t.wakeUp()
 	}()
@@ -592,7 +592,7 @@ func (t *tui) moveSSH(id, group string) {
 			t.ssh.store = before
 		}
 	}
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 }
@@ -643,7 +643,7 @@ func (t *tui) sshChangeGroups(change func(*sshconn.Store) (string, error)) {
 	default:
 		t.message, t.alert = said, false
 	}
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 }
@@ -663,7 +663,7 @@ func (t *tui) deleteSSH(id string) {
 			t.ssh.store = before
 		}
 	}
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 }
@@ -699,7 +699,7 @@ func (t *tui) sshFormInput(data []byte) error {
 			t.mu.Lock()
 			if f := t.ssh.form; f != nil && n < len(f.Groups) {
 				f.Fields[ui.SSHFieldGroup] = f.Groups[n]
-				t.dirty = true
+				t.setDirty()
 			}
 			t.mu.Unlock()
 			t.wakeUp()
@@ -708,7 +708,7 @@ func (t *tui) sshFormInput(data []byte) error {
 			t.mu.Lock()
 			if t.ssh.form != nil {
 				t.ssh.form.Focus = n
-				t.dirty = true
+				t.setDirty()
 			}
 			t.mu.Unlock()
 			t.wakeUp()
@@ -775,7 +775,7 @@ func (t *tui) sshFormKey(key string) bool {
 	}
 	f.Error = ""
 	up := t.ssh.form != nil
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 	if save {

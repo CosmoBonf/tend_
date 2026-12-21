@@ -120,7 +120,7 @@ func (t *tui) showCopyCursor() error {
 	}
 	t.mu.Lock()
 	t.sel = t.copySelectionLocked()
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 	return nil
@@ -379,7 +379,7 @@ func (t *tui) openCopySearch(direction string) error {
 	t.mu.Lock()
 	if t.copy != nil {
 		t.copy.searching, t.copy.search, t.copy.searchDir = true, "", direction
-		t.dirty = true
+		t.setDirty()
 	}
 	t.mu.Unlock()
 	t.wakeUp()
@@ -415,7 +415,7 @@ func (t *tui) searchKey(key string) error {
 			c.search += key
 		}
 	}
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 	return nil

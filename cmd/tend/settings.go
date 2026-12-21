@@ -45,7 +45,7 @@ func (t *tui) reloadSettings() error {
 		Request: expandHome(cfg.Sound.Request),
 		Bell:    bell,
 	}
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 
 	// Turned on by this reload, the terminal has to be asked.

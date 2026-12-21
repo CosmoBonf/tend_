@@ -26,7 +26,7 @@ func (t *tui) openMenu(m ui.Menu) {
 
 	t.mu.Lock()
 	t.menu = &m
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 }
@@ -51,7 +51,7 @@ func (t *tui) hoverMenu(x, y int) bool {
 	}
 	if at != t.menu.Selected {
 		t.menu.Selected = at
-		t.dirty = true
+		t.setDirty()
 	}
 	return true
 }
@@ -60,7 +60,7 @@ func (t *tui) closeMenu() {
 	t.mu.Lock()
 	had := t.menu != nil
 	t.menu = nil
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	if !had {
 		return
@@ -200,7 +200,7 @@ func (t *tui) moveMenu(delta int) {
 			}
 		}
 		t.menu.Selected = (at + delta + n) % n
-		t.dirty = true
+		t.setDirty()
 	}
 	t.mu.Unlock()
 	t.wakeUp()

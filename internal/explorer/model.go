@@ -13,6 +13,8 @@ package explorer
 import (
 	"bytes"
 	"errors"
+	"fmt"
+	"hash/fnv"
 	"os"
 	"path/filepath"
 	"sort"
@@ -247,6 +249,28 @@ func (m *Model) Tick() {
 	m.watchChanges()
 }
 
+// TickStart is Tick's first half, for the panel's loop: the settings and
+// the pane followed, then the asking of git, which the loop runs away from
+// itself and hands to TickEnd.
+func (m *Model) TickStart() func() look {
+	if m.watchSettings != nil {
+		if s, ok := m.watchSettings(); ok {
+			m.Configure(s)
+		}
+	}
+	if m.settings.Follow || !m.configured {
+		m.Follow()
+	}
+	return m.lookJob()
+}
+
+// TickEnd is the rest of a tick once git has answered.
+func (m *Model) TickEnd(l look) {
+	if m.applyLook(l) {
+		m.watchChanges()
+	}
+}
+
 // Warn shows a problem in the panel's footer.
 func (m *Model) Warn(msg string) { m.say(msg, true) }
 
@@ -262,16 +286,53 @@ func (m *Model) Resize(cols, rows int) { m.cols, m.rows = cols, rows }
 // Refresh reads the disk and git again, keeping the cursor on the entry it
 // was on. It runs on a timer: agents write files while the explorer is
 // shown, and a tree that has to be told to look is one nobody trusts.
-func (m *Model) Refresh() {
+func (m *Model) Refresh() { m.applyLook(m.lookJob()()) }
+
+// look is what asking git found, for the repositories it was asked of.
+type look struct {
+	tops     []string
+	statuses []*Status
+	errs     []error
+}
+
+// lookJob is the asking of git, to be run away from the panel's loop: two
+// or three git processes for each repository, tens of milliseconds a time,
+// that the loop sat waiting on while a key typed waited behind them.
+func (m *Model) lookJob() func() look {
+	gits := make([]Git, len(m.repos))
+	for i, r := range m.repos {
+		gits[i] = r.git
+	}
+	return func() look {
+		l := look{tops: make([]string, len(gits)), statuses: make([]*Status, len(gits)), errs: make([]error, len(gits))}
+		for i, g := range gits {
+			l.tops[i] = g.Top
+			l.statuses[i], l.errs[i] = g.Status()
+		}
+		return l
+	}
+}
+
+// applyLook takes what git said and reads the tree again. A look asked of
+// repositories the panel no longer shows — it followed a pane elsewhere
+// meanwhile — is dropped; the next one is of the right ones.
+func (m *Model) applyLook(l look) bool {
+	if len(l.tops) != len(m.repos) {
+		return false
+	}
+	for i, r := range m.repos {
+		if r.git.Top != l.tops[i] {
+			return false
+		}
+	}
 	var keep string
 	if m.view == ViewFiles && m.cursor[ViewFiles] < len(m.fileRows) {
 		keep = m.fileRows[m.cursor[ViewFiles]].Rel
 	}
 	for i := range m.repos {
-		st, err := m.repos[i].git.Status()
-		m.repos[i].err = err
-		if err == nil {
-			m.repos[i].status = st
+		m.repos[i].err = l.errs[i]
+		if l.errs[i] == nil {
+			m.repos[i].status = l.statuses[i]
 		}
 	}
 	switch {
@@ -292,6 +353,7 @@ func (m *Model) Refresh() {
 		}
 	}
 	m.clamp()
+	return true
 }
 
 // layout rebuilds both lists from the tree and the status.
@@ -1026,4 +1088,32 @@ func (m *Model) reveal(rel string) {
 		}
 	}
 	m.clamp()
+}
+
+// fingerprint sums up what a look at the disk found: the tree's rows, each
+// repository's branch, how far it is from its remote, and its changes with
+// the time each changed file was last written — an agent writing again to
+// a file already changed is a change too. Two looks with the same sum saw
+// nothing new, and the panel looks less often (run.go).
+func (m *Model) fingerprint() uint64 {
+	h := fnv.New64a()
+	for _, n := range m.fileRows {
+		h.Write([]byte(n.Rel))
+		h.Write([]byte{0})
+	}
+	for _, r := range m.repos {
+		st := r.status
+		if st == nil {
+			continue
+		}
+		fmt.Fprintf(h, "%s %s %d %d\x00", st.Branch, st.Head, st.Ahead, st.Behind)
+		for _, c := range st.Changes {
+			fmt.Fprintf(h, "%s %c%c", c.Path, c.Index, c.Work)
+			if info, err := os.Stat(filepath.Join(r.git.Top, filepath.FromSlash(c.Path))); err == nil {
+				fmt.Fprintf(h, " %d", info.ModTime().UnixNano())
+			}
+			h.Write([]byte{0})
+		}
+	}
+	return h.Sum64()
 }

@@ -126,7 +126,7 @@ func (t *tui) hoverToolbar(x, y int) bool {
 		} else if t.message == i18n.T(toolLabels[previous]) {
 			t.message = ""
 		}
-		t.dirty = true
+		t.setDirty()
 	}
 	t.mu.Unlock()
 	if changed {

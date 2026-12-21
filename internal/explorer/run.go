@@ -16,6 +16,27 @@ import (
 // enough that `git status` on a large repository is not running constantly.
 const refreshEvery = 2 * time.Second
 
+// A panel no one has touched, whose tree and git have not changed, looks
+// again less and less often, up to refreshIdleMax; a change seen, or a key
+// or click, puts it back to refreshEvery. Every look is two or three git
+// processes, and a session has a panel for each space, shown or not: six
+// panels looked twenty-seven times a minute each with nothing changing.
+// What an agent changes is still seen within refreshIdleMax, and then every
+// refreshEvery while it goes on.
+const (
+	refreshIdleMax = 6 * time.Second
+	refreshIdleFor = 30 * time.Second
+)
+
+// The loop's own poll, for searches, pushes and the CI falling due: fast
+// while something is under way or was just asked for, and slow otherwise —
+// twenty wakeups a second each panel, idle, were most of what it cost.
+const (
+	pollBusy = 50 * time.Millisecond
+	pollIdle = 500 * time.Millisecond
+	busyFor  = 2 * time.Second
+)
+
 // Terminal modes the panel sets and puts back: the alternate screen, so the
 // pane's history is left as it was; mouse clicks, the wheel and drags (a
 // drag over the tree copies paths, so clicks alone are not enough), in SGR's
@@ -87,11 +108,36 @@ func Run(m *Model, in *os.File, out io.Writer) error {
 	ciJobs := make(chan func(*Model), 1)
 	cancel := func() {}
 	defer func() { cancel() }()
-	poll := time.NewTicker(50 * time.Millisecond)
+	poll := time.NewTicker(pollBusy)
 	defer poll.Stop()
+	pollEvery, refreshNow := pollBusy, refreshEvery
+	lastActive := time.Now()
+	lastLook := m.fingerprint()
+	// git is asked away from the loop (Model.TickStart), one look at a time.
+	looks := make(chan look, 1)
+	looking := false
+	// pace sets both tickers from what is going on.
+	pace := func() {
+		want := pollIdle
+		if time.Since(lastActive) < busyFor || m.jobRunning || m.job != nil || m.csearch.pending() {
+			want = pollBusy
+		}
+		if want != pollEvery {
+			pollEvery = want
+			poll.Reset(want)
+		}
+	}
+	active := func() {
+		lastActive = time.Now()
+		if refreshNow != refreshEvery {
+			refreshNow = refreshEvery
+			tick.Reset(refreshNow)
+		}
+	}
 
 	draw()
 	for !m.Quit() {
+		pace()
 		select {
 		case <-poll.C:
 			if job, ok := m.JobDue(); ok {
@@ -126,6 +172,7 @@ func Run(m *Model, in *os.File, out io.Writer) error {
 			if !ok {
 				return nil
 			}
+			active()
 			events, rest := Parse(append(pending, data...))
 			pending = rest
 			for _, ev := range events {
@@ -144,11 +191,28 @@ func Run(m *Model, in *os.File, out io.Writer) error {
 			if m.upgradeDue() {
 				return ErrUpgrade
 			}
+			if m.mode == modeList && !looking {
+				job := m.TickStart()
+				looking = true
+				go func() { looks <- job() }()
+			}
+		case l := <-looks:
+			looking = false
 			// Not while a diff or a file is up: reading it again would move
 			// what is being read.
-			if m.mode == modeList {
-				m.Tick()
+			if m.mode != modeList {
+				continue
 			}
+			m.TickEnd(l)
+			seen := m.fingerprint()
+			switch {
+			case seen != lastLook || time.Since(lastActive) < refreshIdleFor:
+				refreshNow = refreshEvery
+			default:
+				refreshNow = min(refreshNow*2, refreshIdleMax)
+			}
+			lastLook = seen
+			tick.Reset(refreshNow)
 		}
 		draw()
 	}

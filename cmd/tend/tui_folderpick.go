@@ -38,7 +38,7 @@ func (t *tui) folderPickFrameLocked() *ui.FolderPick {
 func (t *tui) closeFolderPick() {
 	t.mu.Lock()
 	t.folderPick = nil
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 }
@@ -57,7 +57,7 @@ func (t *tui) openFolderPick(group string) {
 		popup: ui.FolderPick{Title: i18n.T("folder for ") + group, Path: start},
 		group: group,
 	}
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.loadFolder(start)
 }
@@ -74,7 +74,7 @@ func (t *tui) loadFolder(path string) {
 	p.seq++
 	seq := p.seq
 	p.popup.Loading, p.popup.Error = true, ""
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 
@@ -87,7 +87,7 @@ func (t *tui) loadFolder(path string) {
 		if p == nil || p.seq != seq {
 			return
 		}
-		t.dirty = true
+		t.setDirty()
 		p.popup.Loading = false
 		if err != nil {
 			p.popup.Error = refusalText(err)
@@ -125,7 +125,7 @@ func (t *tui) chooseFolderRow(row int) {
 			t.mu.Lock()
 			if t.folderPick != nil {
 				t.folderPick.popup.Error = refusalText(err)
-				t.dirty = true
+				t.setDirty()
 			}
 			t.mu.Unlock()
 			t.wakeUp()
@@ -166,7 +166,7 @@ func (t *tui) folderPickKeys(data []byte) {
 			t.mu.Unlock()
 			return
 		}
-		t.dirty = true
+		t.setDirty()
 		query := p.popup.Query
 		switch {
 		case key == "\x1b" || key == "\x03":
@@ -227,7 +227,7 @@ func (t *tui) folderPickMouse(ev ui.MouseEvent) (bool, error) {
 		return false, nil
 	}
 	row, inside := ui.FolderPickAt(p.popup, t.cols, t.rows, ev.X, ev.Y)
-	t.dirty = true
+	t.setDirty()
 	switch ev.Kind {
 	case ui.MouseWheelUp:
 		t.moveFolderPickLocked(-1)

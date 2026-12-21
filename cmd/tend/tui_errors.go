@@ -245,7 +245,7 @@ func (t *tui) findErrorsFolder(session string, pane uint64) {
 	}
 	t.showSourceLocked()
 	connected, want := v.Connected, t.errorState.want
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 	if !connected {
@@ -327,7 +327,7 @@ func (t *tui) toggleErrorLink() {
 		}
 		t.mu.Lock()
 		t.showLinkLocked()
-		t.dirty = true
+		t.setDirty()
 		t.mu.Unlock()
 		t.errorSay(message)
 	}()
@@ -349,7 +349,7 @@ func (t *tui) useErrorSource(i int) {
 	v.Detail, v.Message = nil, ""
 	t.errorState.projects, t.errorState.items, t.errorState.event = nil, nil, nil
 	t.showSourceLocked()
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	go func() {
 		if err := config.Set("errors", "source", config.Quote(name)); err != nil {
@@ -373,7 +373,7 @@ func (t *tui) openErrors() error {
 	t.showSourceLocked()
 	v.Loading = v.Connected
 	session, pane := t.session, t.errorState.pane
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 	if fresh {
@@ -390,7 +390,7 @@ func (t *tui) closeErrors() {
 	t.errors = nil
 	t.errorState.seq++
 	t.errorState.detailSeq++
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 }
@@ -426,7 +426,7 @@ func (t *tui) loadErrorProjects() {
 		}
 	}
 	t.showLinkLocked()
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 	// The list waited for the tied project to be known; with the chips
@@ -455,14 +455,14 @@ func (t *tui) reloadErrors() {
 	status := glitchtip.Statuses[max(min(v.Filter, len(glitchtip.Statuses)-1), 0)]
 	query := v.Query
 	v.Loading = true
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 	go func() {
 		items, err := c.Issues(projects, status, query)
 		t.mu.Lock()
 		defer func() {
-			t.dirty = true
+			t.setDirty()
 			t.mu.Unlock()
 			t.wakeUp()
 		}()
@@ -590,7 +590,7 @@ func (t *tui) errorsAction(id string) bool {
 			again = m.Cursor == n && !m.Confirm
 			m.Cursor, m.Confirm = n, false
 		}
-		t.dirty = true
+		t.setDirty()
 		t.mu.Unlock()
 		if again {
 			t.errorsManageKey("\r")
@@ -622,7 +622,7 @@ func (t *tui) errorsAction(id string) bool {
 		if t.errors != nil {
 			t.errors.Cursor = n
 		}
-		t.dirty = true
+		t.setDirty()
 		t.mu.Unlock()
 		if again {
 			t.openError()
@@ -654,14 +654,14 @@ func (t *tui) errorsAction(id string) bool {
 		if t.errors != nil {
 			t.errors.Connect = nil
 		}
-		t.dirty = true
+		t.setDirty()
 		t.mu.Unlock()
 	case "url", "token":
 		t.mu.Lock()
 		if t.errors != nil && t.errors.Connect != nil {
 			t.errors.Connect.InToken = id == "token"
 		}
-		t.dirty = true
+		t.setDirty()
 		t.mu.Unlock()
 	case ui.ErrorsOpen:
 		t.openError()
@@ -781,7 +781,7 @@ func (t *tui) editErrorQuery(edit func(string) string) {
 	v.Query = edit(v.Query)
 	t.errorState.seq++
 	seq := t.errorState.seq
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	time.AfterFunc(issueSearchDelay, func() {
 		t.mu.Lock()
@@ -803,7 +803,7 @@ func (t *tui) errorDetailKey(key string) bool {
 		}
 		t.errorState.event = nil
 		t.errorState.detailSeq++
-		t.dirty = true
+		t.setDirty()
 		t.mu.Unlock()
 	case "\x1b[A", "k":
 		t.scrollError(-1)
@@ -844,7 +844,7 @@ func (t *tui) moveErrorCursor(by int) {
 	}
 	v.Cursor = max(min(v.Cursor+by, len(v.Errors)-1), 0)
 	v.Scroll = ui.ErrorsScrollFor(v, t.cols, t.rows)
-	t.dirty = true
+	t.setDirty()
 }
 
 func (t *tui) scrollError(by int) {
@@ -856,7 +856,7 @@ func (t *tui) scrollError(by int) {
 	}
 	v.Detail.Scroll = max(v.Detail.Scroll+by, 0)
 	v.Detail.Scroll = ui.ClampErrorScroll(v, t.cols, t.rows, t.theme)
-	t.dirty = true
+	t.setDirty()
 }
 
 // currentErrorLocked is the error the panel is on: the one open, else the
@@ -896,14 +896,14 @@ func (t *tui) openError() {
 	t.errorState.event = nil
 	t.errorState.detailSeq++
 	seq := t.errorState.detailSeq
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 	go func() {
 		e, err := c.Latest(issue.Org, issue.ID)
 		t.mu.Lock()
 		defer func() {
-			t.dirty = true
+			t.setDirty()
 			t.mu.Unlock()
 			t.wakeUp()
 		}()
@@ -969,7 +969,7 @@ func (t *tui) errorSay(message string) {
 	if t.errors != nil {
 		t.errors.Message = message
 	}
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 }
@@ -1162,7 +1162,7 @@ func (t *tui) openErrorsConnect() {
 		return
 	}
 	t.errors.Connect = &ui.ErrorsConnect{URL: "https://"}
-	t.dirty = true
+	t.setDirty()
 }
 
 // openErrorsManage opens the servers box — or, with none kept, the connect
@@ -1182,7 +1182,7 @@ func (t *tui) openErrorsManage() {
 	_, at, _ := t.errorSourceLocked()
 	v.Manage = &ui.ErrorsManage{Cursor: at}
 	t.showSourceLocked()
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 }
@@ -1197,7 +1197,7 @@ func (t *tui) errorsManageKey(key string) {
 		return
 	}
 	m := v.Manage
-	t.dirty = true
+	t.setDirty()
 	if m.Confirm {
 		m.Confirm = false
 		if key == "\r" || key == "\n" {
@@ -1262,7 +1262,7 @@ func (t *tui) removeErrorSource(src config.NamedErrorSource) {
 			if v != nil && v.Manage != nil {
 				v.Manage.Message = i18n.T("could not remove it: ") + err.Error()
 			}
-			t.dirty = true
+			t.setDirty()
 			t.mu.Unlock()
 			t.wakeUp()
 			return
@@ -1284,7 +1284,7 @@ func (t *tui) removeErrorSource(src config.NamedErrorSource) {
 		if !shown {
 			t.mu.Lock()
 			t.showSourceLocked()
-			t.dirty = true
+			t.setDirty()
 			t.mu.Unlock()
 			t.wakeUp()
 			return
@@ -1302,7 +1302,7 @@ func (t *tui) removeErrorSource(src config.NamedErrorSource) {
 				v.Errors, v.Scopes, v.Message = nil, nil, i18n.T("removed ")+hostOf(src.URL)+i18n.T("; no server is kept")
 			}
 		}
-		t.dirty = true
+		t.setDirty()
 		t.mu.Unlock()
 		t.wakeUp()
 	}()
@@ -1349,7 +1349,7 @@ func (t *tui) errorsConnectKey(key string) {
 		}
 	}
 	c.Error = ""
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	if save {
 		t.saveErrorsConnect()
@@ -1397,12 +1397,12 @@ func (t *tui) saveErrorsConnect() {
 	url, token := strings.TrimRight(strings.TrimSpace(c.URL), "/"), strings.TrimSpace(c.Token)
 	if url == "" || url == "https:" || url == "http:" || token == "" {
 		c.Error = i18n.T("a server and a token, both")
-		t.dirty = true
+		t.setDirty()
 		t.mu.Unlock()
 		return
 	}
 	c.Testing = true
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 	t.mu.Lock()
@@ -1443,7 +1443,7 @@ func (t *tui) saveErrorsConnect() {
 		}
 		if err != nil {
 			v.Connect.Testing, v.Connect.Error = false, err.Error()
-			t.dirty = true
+			t.setDirty()
 			t.mu.Unlock()
 			t.wakeUp()
 			return

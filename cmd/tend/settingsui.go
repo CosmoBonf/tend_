@@ -297,7 +297,7 @@ func (t *tui) openSettings() error {
 		rows = slices.Insert(rows, at, editorRows(t.host != "", t.config.Files.Editor)...)
 		t.settings = &settingsState{rows: append(rows, integrationRows(t.host != "")...)}
 	}
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	if !open {
 		t.drawSettings()
@@ -320,7 +320,7 @@ func (t *tui) settingsKeys(data []byte) (bool, error) {
 		case "\x1b", "q", "\x03", "s":
 			t.mu.Lock()
 			t.settings, t.overlay = nil, nil
-			t.dirty = true
+			t.setDirty()
 			t.mu.Unlock()
 			t.wakeUp()
 			return true, nil
@@ -435,7 +435,7 @@ func (t *tui) drawSettings() {
 		i18n.T("written to ")+path,
 	)
 	t.overlay = lines
-	t.dirty = true
+	t.setDirty()
 }
 
 // maxShownChoices is how many choices a row lists before it shows only the

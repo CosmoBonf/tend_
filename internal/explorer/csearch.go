@@ -101,6 +101,9 @@ func (m *Model) searchChanged() {
 	c.due = m.now().Add(searchDelay)
 }
 
+// pending is whether a search is waiting to start or running.
+func (c *contentSearch) pending() bool { return !c.due.IsZero() || c.running }
+
 // SearchDue returns the search to run now, if one is waiting and its moment
 // has come. The loop runs it and hands the answer to ApplySearch.
 func (m *Model) SearchDue(now time.Time) (SearchRequest, bool) {

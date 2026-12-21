@@ -101,7 +101,7 @@ func (t *tui) openIssues() error {
 		t.issueState.pane = t.focus
 	}
 	seq := t.askIssuesLocked()
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 	go t.loadIssues(seq)
@@ -158,7 +158,7 @@ func (t *tui) loadIssues(seq int) {
 	res, err := t.client.GitHubIssues(params)
 	t.mu.Lock()
 	defer func() {
-		t.dirty = true
+		t.setDirty()
 		t.mu.Unlock()
 		t.wakeUp()
 	}()
@@ -198,7 +198,7 @@ func (t *tui) showIssuesError(seq int, message string) {
 	if v := t.issues; v != nil && seq == t.issueState.seq {
 		v.Loading, v.Error = false, message
 	}
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 }
@@ -215,7 +215,7 @@ func (t *tui) closeIssues() {
 	t.mu.Lock()
 	t.issues = nil
 	t.issueState.seq++ // what is still on its way is for nobody
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 }
@@ -310,7 +310,7 @@ func (t *tui) issuesMouse(ev ui.MouseEvent) (bool, error) {
 			t.mu.Lock()
 			again := v.Cursor == i
 			v.Cursor = i
-			t.dirty = true
+			t.setDirty()
 			t.mu.Unlock()
 			// A click on the one already chosen opens it.
 			if again {
@@ -330,7 +330,7 @@ func (t *tui) issueListKey(key string) bool {
 		if v != nil && v.Query != "" {
 			v.Query = ""
 			seq := t.askIssuesLocked()
-			t.dirty = true
+			t.setDirty()
 			t.mu.Unlock()
 			go t.loadIssues(seq)
 			return false
@@ -365,7 +365,7 @@ func (t *tui) issueListKey(key string) bool {
 	case "\x12": // ctrl+r
 		t.mu.Lock()
 		seq := t.askIssuesLocked()
-		t.dirty = true
+		t.setDirty()
 		t.mu.Unlock()
 		go t.loadIssues(seq)
 	case "\x14": // ctrl+t
@@ -396,7 +396,7 @@ func (t *tui) issueDetailKey(key string) bool {
 			v.Message = ""
 		}
 		t.issueState.detailSeq++
-		t.dirty = true
+		t.setDirty()
 		t.mu.Unlock()
 	case "\x1b[A", "k":
 		t.scrollIssue(-1)
@@ -440,7 +440,7 @@ func (t *tui) editIssueQuery(edit func(string) string) {
 	}
 	v.Query = edit(v.Query)
 	seq := t.askIssuesLocked()
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	time.AfterFunc(issueSearchDelay, func() { t.loadIssues(seq) })
 }
@@ -455,7 +455,7 @@ func (t *tui) setIssueFilter(f int) {
 	v.Filter = f
 	v.Cursor, v.Scroll = 0, 0
 	seq := t.askIssuesLocked()
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	go t.loadIssues(seq)
 }
@@ -490,7 +490,7 @@ func (t *tui) nextIssueRemote() {
 	v.Remote = next
 	v.Cursor, v.Scroll = 0, 0
 	seq := t.askIssuesLocked()
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	go t.loadIssues(seq)
 }
@@ -511,7 +511,7 @@ func (t *tui) moveIssueCursor(by int) {
 	}
 	v.Cursor = max(min(v.Cursor+by, n-1), 0)
 	v.Scroll = ui.IssuesScrollFor(v, t.cols, t.rows)
-	t.dirty = true
+	t.setDirty()
 }
 
 func (t *tui) scrollIssue(by int) {
@@ -528,7 +528,7 @@ func (t *tui) scrollIssue(by int) {
 		v.Detail.Scroll = max(v.Detail.Scroll+by, 0)
 		v.Detail.Scroll = ui.ClampIssueScroll(v, t.cols, t.rows, t.theme)
 	}
-	t.dirty = true
+	t.setDirty()
 }
 
 // openIssue opens the issue under the cursor over the list.
@@ -574,14 +574,14 @@ func (t *tui) showIssue(e ui.IssueEntry, reload bool) {
 	}
 	t.issueState.detailSeq++
 	seq, repo := t.issueState.detailSeq, t.repoOfLocked(e.Repo)
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 	go func() {
 		d, err := t.client.GitHubIssue(repo, e.Number)
 		t.mu.Lock()
 		defer func() {
-			t.dirty = true
+			t.setDirty()
 			t.mu.Unlock()
 			t.wakeUp()
 		}()
@@ -633,7 +633,7 @@ func (t *tui) openIssueInBrowser() {
 	if t.issues != nil {
 		t.issues.Message = message
 	}
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 }
 
@@ -714,7 +714,7 @@ func (t *tui) startIssueCompose(newIssue bool) {
 		v.Compose.Choose = len(t.issueState.choices) > 1 && v.Repo == ""
 	}
 	v.Confirm = ""
-	t.dirty = true
+	t.setDirty()
 }
 
 // issueComposeKey is a key while writing: text goes in, backspace takes
@@ -779,7 +779,7 @@ func (t *tui) issueComposeKey(key string) {
 			*field += key
 		}
 	}
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	if send {
 		t.sendIssueCompose()
@@ -814,7 +814,7 @@ func (t *tui) sendIssueCompose() {
 	case v.Detail != nil && !c.NewIssue:
 		number, repo = v.Detail.Number, t.repoOfLocked(v.Detail.Repo)
 	}
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 
@@ -841,7 +841,7 @@ func (t *tui) sendIssueCompose() {
 				v.Compose.Sending = false
 			}
 			v.Message = forgeSaid(err)
-			t.dirty = true
+			t.setDirty()
 			t.mu.Unlock()
 			t.wakeUp()
 			return
@@ -850,7 +850,7 @@ func (t *tui) sendIssueCompose() {
 		if c.NewIssue {
 			v.Detail = nil
 			seq := t.askIssuesLocked()
-			t.dirty = true
+			t.setDirty()
 			t.mu.Unlock()
 			t.loadIssues(seq)
 			t.openIssueNumber(created.Number, created.URL)
@@ -862,7 +862,7 @@ func (t *tui) sendIssueCompose() {
 			return
 		}
 		v.Message = fmt.Sprintf(i18n.T("commented on #%d"), number)
-		t.dirty = true
+		t.setDirty()
 		t.mu.Unlock()
 		if onPR {
 			t.reloadPR()
@@ -896,7 +896,7 @@ func (t *tui) askIssueState() {
 	if target.State == "closed" {
 		v.Confirm = "reopen"
 	}
-	t.dirty = true
+	t.setDirty()
 }
 
 // issueConfirmKey answers the question: enter closes as completed, or
@@ -910,7 +910,7 @@ func (t *tui) issueConfirmKey(key string) {
 	}
 	asked := v.Confirm
 	v.Confirm = ""
-	t.dirty = true
+	t.setDirty()
 	if v.PR != nil {
 		t.mu.Unlock()
 		t.prConfirmKey(asked, key)
@@ -947,7 +947,7 @@ func (t *tui) issueConfirmKey(key string) {
 			}
 		}
 		seq := t.askIssuesLocked()
-		t.dirty = true
+		t.setDirty()
 		t.mu.Unlock()
 		t.wakeUp()
 		if err == nil {
@@ -1034,7 +1034,7 @@ func (t *tui) startIssueWork() bool {
 	agentName := t.issueAgentLocked()
 	prompt := t.config.IssuePrompt(e.URL, e.Number, e.Title, repo)
 	v.Message = fmt.Sprintf(i18n.T("making a worktree for #%d…"), e.Number)
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 
@@ -1045,7 +1045,7 @@ func (t *tui) startIssueWork() bool {
 			if v := t.issues; v != nil {
 				v.Message = err.Error()
 			}
-			t.dirty = true
+			t.setDirty()
 			t.mu.Unlock()
 			t.wakeUp()
 			return
@@ -1131,7 +1131,7 @@ func (t *tui) startTitleEdit() {
 		return
 	}
 	v.Compose = &ui.IssueCompose{EditTitle: true, Title: v.Detail.Title}
-	t.dirty = true
+	t.setDirty()
 }
 
 // saveIssueTitle sends the title written, when it changed.
@@ -1145,13 +1145,13 @@ func (t *tui) saveIssueTitle(title string) {
 	title = strings.TrimSpace(title)
 	if title == "" || title == v.Detail.Title {
 		v.Compose = nil
-		t.dirty = true
+		t.setDirty()
 		t.mu.Unlock()
 		return
 	}
 	v.Compose.Sending = true
 	repo, number := t.repoOfLocked(v.Detail.Repo), v.Detail.Number
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 	go t.editIssue(proto.GitHubIssueEditParams{Repo: repo, Number: number, Title: title}, i18n.T("title saved"))
@@ -1176,7 +1176,7 @@ func (t *tui) editIssue(p proto.GitHubIssueEditParams, done string) {
 			v.Picker.Saving = false
 		}
 		v.Message = forgeSaid(err)
-		t.dirty = true
+		t.setDirty()
 		t.mu.Unlock()
 		t.wakeUp()
 		return
@@ -1184,7 +1184,7 @@ func (t *tui) editIssue(p proto.GitHubIssueEditParams, done string) {
 	v.Compose, v.Picker = nil, nil
 	v.Message = fmt.Sprintf("#%d: %s", p.Number, done)
 	seq := t.askIssuesLocked()
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.reloadIssue()
 	t.loadIssues(seq)
@@ -1209,14 +1209,14 @@ func (t *tui) openIssuePicker(kind string) {
 	}
 	v.Picker = p
 	repo := t.repoOfLocked(v.Detail.Repo)
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	t.wakeUp()
 	go func() {
 		names, err := t.client.GitHubRepoOptions(repo, kind)
 		t.mu.Lock()
 		defer func() {
-			t.dirty = true
+			t.setDirty()
 			t.mu.Unlock()
 			t.wakeUp()
 		}()
@@ -1288,7 +1288,7 @@ func (t *tui) issuePickerKey(key string) {
 			p.Cursor = 0
 		}
 	}
-	t.dirty = true
+	t.setDirty()
 	if !save {
 		t.mu.Unlock()
 		return
@@ -1355,7 +1355,7 @@ func (t *tui) setIssueScopeLocked() {
 	}
 	v.Cursor, v.Scroll = 0, 0
 	seq := t.askIssuesLocked()
-	t.dirty = true
+	t.setDirty()
 	t.mu.Unlock()
 	go t.loadIssues(seq)
 }
