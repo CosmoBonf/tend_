@@ -895,7 +895,7 @@ func (c *clientConn) dispatch(req proto.Request) (any, error) {
 		if p.Down {
 			dir = session.Rows
 		}
-		return nil, c.srv.MovePane(session.PaneID(p.Pane), session.PaneID(p.Beside), dir)
+		return nil, c.srv.MovePaneShare(session.PaneID(p.Pane), session.PaneID(p.Beside), dir, p.Share)
 
 	case proto.MethodPaneBreak:
 		var p proto.PaneBreakParams

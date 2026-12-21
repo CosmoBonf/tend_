@@ -1299,6 +1299,9 @@ type PaneMoveParams struct {
 	Pane   uint64 `json:"pane"`
 	Beside uint64 `json:"beside"`
 	Down   bool   `json:"down,omitempty"`
+	// Share is how much of the space it splits with Beside the pane takes,
+	// from 0 to 1; 0 is half, which an older server gives whatever it says.
+	Share float64 `json:"share,omitempty"`
 }
 
 // PaneBreakParams takes Pane into a tab of its own called Name.

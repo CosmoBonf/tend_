@@ -716,3 +716,41 @@ func TestATerminalOpenBeforeTheCodeStaysSmallUnderIt(t *testing.T) {
 		return codeBottom-codeTop > 2*(termBottom-termTop) && columnIn(s, "claude") > columnIn(s, "code · kept.txt")
 	})
 }
+
+// TestTheWindowsEditorClosedTakesTheCodePaneWithIt: under tend desktop the
+// code pane is only the place the window's editor is laid over. When the
+// editor closes its last file, the window asks, and the code pane closes
+// with the terminal going back under the agent. If it regresses, the file
+// stays open a second time in tend's own viewer after the window's editor
+// closed it — two editors of one file — or the terminal fills the middle.
+func TestTheWindowsEditorClosedTakesTheCodePaneWithIt(t *testing.T) {
+	project := gitProject(t)
+	a, tend := realIDE(t, "closecode", "", "TEND_DESKTOP=1")
+	a.waitForScreen(t, "the files over the spaces", panelAside)
+	a.sendUntil(t, "cd "+project+" && echo in-project\n", "the shell in the project", func(s string) bool { return strings.Contains(s, "│in-project") })
+	a.waitForScreen(t, "the project's files", func(s string) bool { return strings.Contains(s, "  kept.txt") })
+	tend("api", "-s", "closecode", "pane.report_agent", `{"pane_id":"p_1","source":"test","agent":"claude","state":"idle"}`)
+	a.clickAt(t, columnIn(a.text(), "▴ terminal")+2, a.lineContaining(t, "▴ terminal"))
+	a.waitForScreen(t, "the terminal under the agent", func(s string) bool { return columnIn(s, " terminal ─") > 30 })
+	a.clickAt(t, 8, a.lineContaining(t, "  kept.txt"))
+	a.waitForScreen(t, "the code between the files and the agent", func(s string) bool {
+		return columnIn(s, "code · kept.txt") > 30 && columnIn(s, "┌ 1 claude") > columnIn(s, "code · kept.txt")+20
+	})
+
+	a.send(t, "\x1b]7717;cmd;close-code\x1b\\")
+	a.waitForScreen(t, "no code pane, the terminal under the agent again", func(s string) bool {
+		agent, term := columnIn(s, "┌ 1 claude"), columnIn(s, "┌ 3 terminal")
+		return !strings.Contains(s, "code · kept.txt") && agent > 30 && term-agent < 3 && agent-term < 3 &&
+			lineIn(s, "┌ 3 terminal") > lineIn(s, "┌ 1 claude")
+	})
+}
+
+// lineIn is the row of the first line of s containing want, or -1.
+func lineIn(s, want string) int {
+	for i, line := range strings.Split(s, "\n") {
+		if strings.Contains(line, want) {
+			return i
+		}
+	}
+	return -1
+}

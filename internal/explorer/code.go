@@ -243,11 +243,11 @@ func (o *SessionOpener) showCode(panes []tabPane, path string, line int, dir str
 	return nil
 }
 
-// furnitureShare is how much of the middle column the terminal and the log
+// FurnitureShare is how much of the middle column the terminal and the log
 // take under the code: about the twelve rows a bottom opened on its own has
 // in a tab of forty. Half, which a move gives, made the middle of the tab
 // half a terminal, and the code it is for half as tall.
-const furnitureShare = 0.3
+const FurnitureShare = 0.3
 
 // openCode makes the code pane: on the left of the agent's, with the
 // terminal and the log, if they were open under the agent, moved under it.
@@ -283,7 +283,7 @@ func (o *SessionOpener) openCode(panes []tabPane, path string, line int, dir str
 			return "", err
 		}
 	}
-	under, direction, share := code, "down", furnitureShare
+	under, direction, share := code, "down", FurnitureShare
 	for _, p := range panes {
 		if p.furniture() && !IsCodeTitle(p.title) {
 			if _, err := o.call("pane.move", map[string]any{

@@ -89,6 +89,11 @@ async function getEditor() {
 }
 
 function showEditor(on) {
+  // Put away, or with its last file closed, the editor takes tend's code
+  // pane with it: under the window that pane is only the editor's place,
+  // and left open it showed the file again in tend's own viewer — two
+  // editors where there should be one (cmd/tend/tui_desktop.go).
+  if (!on && !editorPane.hidden) App.Input('\x1b]7717;cmd;close-code\x1b\\')
   editorPane.hidden = !on
   if (!on) workbench.classList.remove('editor-only')
   $('#btn-editor').classList.toggle('on', on)

@@ -93,10 +93,55 @@ func (t *tui) runDesktopCommands() error {
 			}
 		case "new-terminal":
 			err = t.newTerminal()
+		case "close-code":
+			err = t.closeCodeForDesktop()
 		}
 		if err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// closeCodeForDesktop closes the code pane of the tab in view, when the
+// window's editor has closed its last file or been put away. Under the
+// window the code pane is only the place the editor is laid over; left
+// open, it showed the file a second time, in tend's own viewer, once the
+// editor was gone — two editors of one file, the owner said, where the
+// window should have its own and the terminal its own. The terminal and
+// the log under it go back under the agent first, with a bottom's share:
+// closed with them under it, they would fill the middle of the tab.
+func (t *tui) closeCodeForDesktop() error {
+	t.mu.Lock()
+	in := t.panesOfTabLocked(t.tab)
+	var code, main uint64
+	var under []uint64
+	for _, p := range t.snap.Panes {
+		switch {
+		case !in[p.ID]:
+		case explorer.IsCodeTitle(p.Title):
+			code = p.ID
+		case p.Title == explorer.TerminalTitle || explorer.IsLogTitle(p.Title):
+			under = append(under, p.ID)
+		case p.Agent != "" && main == 0:
+			main = p.ID
+		}
+	}
+	t.mu.Unlock()
+	if code == 0 {
+		return nil
+	}
+	if main != 0 {
+		beside, down, share := main, true, explorer.FurnitureShare
+		for _, p := range under {
+			if err := t.client.MovePaneShare(p, beside, down, share); err != nil {
+				return err
+			}
+			beside, down, share = p, false, 0
+		}
+	}
+	if err := t.client.ClosePane(code); err != nil {
+		return err
+	}
+	return t.refresh()
 }

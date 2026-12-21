@@ -755,7 +755,13 @@ func (c *Client) SwapPanes(pane, target uint64) error {
 // MovePane puts a pane beside another, or below it, in whatever tab or
 // space that one is in; nothing restarts.
 func (c *Client) MovePane(pane, beside uint64, down bool) error {
-	return c.Call(proto.MethodPaneMove, proto.PaneMoveParams{Pane: pane, Beside: beside, Down: down}, nil)
+	return c.MovePaneShare(pane, beside, down, 0)
+}
+
+// MovePaneShare is MovePane giving the pane a share of the space it splits
+// with beside, from 0 to 1; 0 is half.
+func (c *Client) MovePaneShare(pane, beside uint64, down bool, share float64) error {
+	return c.Call(proto.MethodPaneMove, proto.PaneMoveParams{Pane: pane, Beside: beside, Down: down, Share: share}, nil)
 }
 
 // BreakPane takes a pane into a tab of its own, and says which.
