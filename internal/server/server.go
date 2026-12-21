@@ -1028,7 +1028,13 @@ func (s *Server) SwapPaneToward(id session.PaneID, side session.Side, area sessi
 // MovePane takes a pane out of its tab and puts it beside another, which may
 // be in another tab or another space. Nothing restarts.
 func (s *Server) MovePane(id, beside session.PaneID, dir session.Direction) error {
-	return s.announce(s.rearrange(func(sess *session.Session) error { return sess.MovePane(id, beside, dir) }),
+	return s.MovePaneShare(id, beside, dir, 0)
+}
+
+// MovePaneShare is MovePane with the share of the space the pane moved
+// takes (session.MovePaneShare); 0 is half.
+func (s *Server) MovePaneShare(id, beside session.PaneID, dir session.Direction, share float64) error {
+	return s.announce(s.rearrange(func(sess *session.Session) error { return sess.MovePaneShare(id, beside, dir, share) }),
 		Event{Kind: EventPaneMoved, Pane: id})
 }
 

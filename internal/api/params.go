@@ -298,6 +298,10 @@ type PaneMoveParams struct {
 	PaneID       string `json:"pane_id" schema:"required"`
 	TargetPaneID string `json:"target_pane_id"`
 	Direction    string `json:"direction"`
+	// Share is how much of the space it splits with the target the pane
+	// takes, from 0 to 1; left out, half. tend's own: a server older than
+	// it ignores it and gives half.
+	Share float64 `json:"share"`
 }
 
 // PaneSwapParams is what MethodPaneSwap takes.

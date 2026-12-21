@@ -918,7 +918,7 @@ func (a *API) callMore(req Request, pend *pending) (any, error) {
 		default:
 			return nil, fail("invalid_params", "direction %q is not right or down", p.Direction)
 		}
-		if err := a.srv.MovePane(id, beside, dir); err != nil {
+		if err := a.srv.MovePaneShare(id, beside, dir, p.Share); err != nil {
 			return nil, moveErr(err)
 		}
 		return ok2(), nil

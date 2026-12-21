@@ -673,3 +673,46 @@ func TestATipComesUpOverTheFilesPanelsTools(t *testing.T) {
 	a.clickAt(t, col, row)
 	a.waitForScreen(t, "the menu", func(s string) bool { return strings.Contains(s, "Rename…") && strings.Contains(s, "Delete") })
 }
+
+// TestATerminalOpenBeforeTheCodeStaysSmallUnderIt: a terminal opened under
+// the agent, then a file chosen in the panel. The code pane comes between
+// the files and the agent and the terminal goes under it — with the share
+// of the column a bottom has, not half of it. If it regresses, the middle
+// of the tab, which is for the code, is half a terminal, and opening a file
+// looks like opening a terminal.
+func TestATerminalOpenBeforeTheCodeStaysSmallUnderIt(t *testing.T) {
+	project := gitProject(t)
+	a, tend := realIDE(t, "under", "")
+	a.waitForScreen(t, "the files over the spaces", panelAside)
+	a.sendUntil(t, "cd "+project+" && echo in-project\n", "the shell in the project", func(s string) bool { return strings.Contains(s, "│in-project") })
+	a.waitForScreen(t, "the project's files", func(s string) bool { return strings.Contains(s, "  kept.txt") })
+	tend("api", "-s", "under", "pane.report_agent", `{"pane_id":"p_1","source":"test","agent":"claude","state":"idle"}`)
+
+	a.clickAt(t, columnIn(a.text(), "▴ terminal")+2, a.lineContaining(t, "▴ terminal"))
+	a.waitForScreen(t, "the terminal under the agent", func(s string) bool { return columnIn(s, " terminal ─") > 30 })
+	a.clickAt(t, 8, a.lineContaining(t, "  kept.txt"))
+
+	rows := func(s, title string) (top, bottom int) {
+		top, bottom = -1, -1
+		col := -1
+		for i, line := range strings.Split(s, "\n") {
+			if c := columnOfString(line, "┌ "); top < 0 && strings.Contains(line, title) {
+				top, col = i, columnOfString(line, title)
+				_ = c
+				continue
+			}
+			if top >= 0 && bottom < 0 && col >= 0 && strings.Contains(line, "└") && columnOfString(line, "└") < col && columnOfString(line, "└") > col-8 {
+				bottom = i
+			}
+		}
+		return top, bottom
+	}
+	a.waitForScreen(t, "the code over a small terminal, the agent beside", func(s string) bool {
+		codeTop, codeBottom := rows(s, "code · kept.txt")
+		termTop, termBottom := rows(s, " terminal ─")
+		if codeTop < 0 || codeBottom < 0 || termTop < 0 || termBottom < 0 || termTop < codeBottom {
+			return false
+		}
+		return codeBottom-codeTop > 2*(termBottom-termTop) && columnIn(s, "claude") > columnIn(s, "code · kept.txt")
+	})
+}

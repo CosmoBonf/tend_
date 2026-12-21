@@ -288,3 +288,34 @@ func TestSpacesMoveAsABlock(t *testing.T) {
 		t.Error("a space cannot go before itself")
 	}
 }
+
+// TestAPaneMovedWithAShareTakesThatShare: the code pane's terminal is moved
+// under the code with a share of the column. If the share is lost, the
+// terminal takes half the middle of the tab, which is for the code.
+func TestAPaneMovedWithAShareTakesThatShare(t *testing.T) {
+	s := New()
+	w := s.AddWorkspace("main")
+	tab, code, err := s.AddTab(w.ID, "one", PaneSpec{Command: []string{"view"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	agent, err := s.SplitPane(code.ID, Columns, PaneSpec{Command: []string{"agent"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	term, err := s.SplitPane(agent.ID, Rows, PaneSpec{Command: []string{"sh"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.MovePaneShare(term.ID, code.ID, Rows, 0.25); err != nil {
+		t.Fatal(err)
+	}
+	area := Rect{W: 100, H: 40}
+	heights := map[PaneID]int{}
+	for _, r := range tab.Layout(area) {
+		heights[r.Pane] = r.Rect.H
+	}
+	if heights[term.ID] != 10 || heights[code.ID] != 30 || heights[agent.ID] != 40 {
+		t.Errorf("heights = code %d, terminal %d, agent %d; want 30, 10, 40", heights[code.ID], heights[term.ID], heights[agent.ID])
+	}
+}

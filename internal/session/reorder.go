@@ -230,6 +230,32 @@ func (s *Session) MovePane(id, beside PaneID, dir Direction) error {
 	return nil
 }
 
+// MovePaneShare is MovePane giving the pane moved a share of the space it
+// splits with beside, from 0 to 1, rather than half. The code pane's
+// terminal is why: moved under the code it took half the column, and the
+// middle of the tab, which is for the code, was half a terminal. A share
+// out of range is half, as MovePane gives.
+func (s *Session) MovePaneShare(id, beside PaneID, dir Direction, share float64) error {
+	if err := s.MovePane(id, beside, dir); err != nil {
+		return err
+	}
+	if share <= 0 || share >= 1 {
+		return nil
+	}
+	t := s.index[id]
+	parent, idx, _ := t.root.find(id)
+	if parent == nil || idx == 0 {
+		return nil
+	}
+	if prev := parent.kids[idx-1]; !prev.isLeaf() || prev.pane != beside {
+		return nil
+	}
+	whole := parent.sizes[idx-1] + parent.sizes[idx]
+	parent.sizes[idx] = whole * share
+	parent.sizes[idx-1] = whole - parent.sizes[idx]
+	return nil
+}
+
 // BreakPane takes a pane out of its tab into a tab of its own, named name,
 // beside the one it left in the same space, and focuses it: the way back
 // from bringing a pane beside another. As with MovePane, the pane is not

@@ -386,7 +386,10 @@ of tests. herdr's API has about 110 methods; tend's protocol has 18.
   adds desktop notifications through notify-send or osascript.
 - **Moving a pane elsewhere**: `pane.move` takes a pane out of its tab and
   puts it beside another, in any tab or space, without remaking it — the
-  process goes on running. A tab emptied by the move closes.
+  process goes on running. A tab emptied by the move closes. `share` (0 to 1,
+  tend's own) is how much of the space it splits the moved pane takes, half
+  when left out: the files panel moves the terminal and the log under the
+  code with 0.3, so the middle of the tab stays the code's.
 - **Layouts**: `tend layout save [tab] [-o file]` writes a tab's shape and
   what each pane runs; `tend layout apply <file>` builds it again in a space
   of its own. `layout.export` and `layout.apply` over the socket. tend's tree
