@@ -3,7 +3,9 @@
 What changed in each release of tend, newest first. The same text is each
 release's notes on GitHub and what "what's new" shows inside tend.
 
-## Unreleased
+## v0.16.0 — 2026-12-21
+
+tend desktop, the window, for macOS, Linux and Windows; more terminals at the bottom; the files panel's tools at the top.
 
 #### New
 - **tend desktop.** tend in a window of its own, for macOS, Linux and Windows (through WSL there): the session as the terminal shows it, every space and pane, beside an editor — VS Code's — with a tab per file and a spelling checker for code that knows Portuguese and English and offers the right word; viewers for images, PDFs, markdown written as Typora shows it, CSV as a table, audio, video and HTML; and an inspector like a browser's, with the console, the network and the elements of a site or of an app built on Chromium, and a Logs tab for any other program. A file chosen in the files panel opens in the window, in the middle of the tab where the code pane is, with the files to its left and the agent to its right; the title bar's Terminal, "+" and Editor buttons each open their part and close it on the next click; saving never writes over what an agent changed meanwhile. See docs/DESKTOP.md.
