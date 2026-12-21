@@ -465,6 +465,8 @@ type Frame struct {
 	// log button's place: what "▴ terminal" says now, and "⇄ log" left of
 	// it, which turns the bottom pane into the other. Empty for the log's.
 	BottomToggle, BottomTurn string
+	// BottomAdd is the "+" between them, which opens one more terminal.
+	BottomAdd string
 	// Remote is the ssh target another machine reaches the session by —
 	// "cf@10.8.0.2" — drawn as "⇄ cf@10.8.0.2" left of the log button,
 	// which a click copies the command for (StatusRemoteAt). Empty draws
@@ -1149,12 +1151,31 @@ func statusLogLabel(f Frame) string {
 	return i18n.T(" ▴ log ")
 }
 
+// statusAddZone is where the "+" is: left of the button that opens and
+// hides the bottom, next to it, as VS Code's panel has its "+".
+func statusAddZone(f Frame, cols int) (from, to int, ok bool) {
+	right, _, ok := statusLogZone(f, cols)
+	if !ok || f.BottomAdd == "" {
+		return 0, 0, false
+	}
+	return right - runewidth.StringWidth(" "+f.BottomAdd+" "), right, true
+}
+
+// StatusAddAt reports whether a point is on the "+".
+func StatusAddAt(f Frame, cols, rows, x, y int) bool {
+	from, to, ok := statusAddZone(f, cols)
+	return ok && y == rows-StatusRows && x >= from && x < to
+}
+
 // statusTurnZone is where the button that turns the bottom pane into the
-// other is: left of the one that opens and hides it.
+// other is: left of the one that opens and hides it, and of the "+".
 func statusTurnZone(f Frame, cols int) (from, to int, ok bool) {
 	right, _, ok := statusLogZone(f, cols)
 	if !ok || f.BottomTurn == "" {
 		return 0, 0, false
+	}
+	if from, _, ok := statusAddZone(f, cols); ok {
+		right = from
 	}
 	return right - runewidth.StringWidth(" "+f.BottomTurn+" "), right, true
 }
@@ -1237,6 +1258,10 @@ func drawStatus(dst *vt.Grid, f Frame, theme Theme) {
 	}
 	if from, to, ok := statusLogZone(f, dst.Cols()); ok {
 		writeString(dst, from, y, statusLogLabel(f), theme.StatusKey, to)
+		limit = from
+	}
+	if from, to, ok := statusAddZone(f, dst.Cols()); ok {
+		writeString(dst, from, y, " "+f.BottomAdd+" ", theme.StatusKey, to)
 		limit = from
 	}
 	if from, to, ok := statusTurnZone(f, dst.Cols()); ok {

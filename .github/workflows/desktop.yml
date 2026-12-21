@@ -1,0 +1,61 @@
+# tend desktop, built on each system it runs on and attached to the release
+# of the tag pushed: a Mac app (Apple Silicon and Intel in one), Linux for
+# PCs and ARM, and Windows. Built where it runs because the window is drawn
+# by the system's own web view — WebKitGTK on Linux needs its C libraries,
+# which cannot be had for another architecture on Debian (they pull in a
+# Python of the other architecture). Only GitHub's own actions are used.
+name: desktop
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    name: ${{ matrix.target }} (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, target: mac }
+          # 22.04 so the program runs on a glibc as old as Debian 12's.
+          - { os: ubuntu-22.04, target: linux }
+          - { os: ubuntu-22.04-arm, target: linux }
+          - { os: ubuntu-latest, target: windows }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Libraries for the window (Linux)
+        if: matrix.target == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev
+      - name: Wails
+        run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.4
+      - name: Build and pack
+        run: sh desktop/package.sh ${{ matrix.target }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.os }}
+          path: dist/desktop/*
+  release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${GITHUB_REF_NAME}" out/* --clobber -R "${GITHUB_REPOSITORY}"

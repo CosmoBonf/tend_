@@ -8,8 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mattn/go-runewidth"
-
 	"github.com/auth-com-br/tend/internal/vt"
 )
 
@@ -170,42 +168,156 @@ func TestDeletingALinkLeavesWhatItPointsAt(t *testing.T) {
 	}
 }
 
-// TestTheFileButtonsAreAllThereAndDoWhatTheySay: under the tree, at any
-// width a panel has, each button is drawn whole and a click on it starts
-// what it says. If it regresses, making and deleting are back behind a
-// right-click nobody finds.
-func TestTheFileButtonsAreAllThereAndDoWhatTheySay(t *testing.T) {
-	for _, cols := range []int{24, 26, 30, 32, 40, 60} {
-		for _, icons := range []string{"", IconsNerd} {
-			for _, b := range layoutOps(cols) {
+// TestTheTreesToolsAreAllThereAndDoWhatTheySay: the tools — new file, new
+// folder, refresh, collapse all and the menu — are all drawn at any width a
+// panel has, at the right of the project's name with icons on and at the
+// bottom without, and a click on each does what it says; move and delete
+// are not among them. If it regresses, making a file is back behind a
+// right-click nobody finds, or delete is one slip of the mouse away.
+func TestTheTreesToolsAreAllThereAndDoWhatTheySay(t *testing.T) {
+	for _, cols := range []int{24, 30, 40, 60} {
+		for _, icons := range []string{"", IconsNerd, IconsEmoji} {
+			for _, spec := range tools {
 				m := New(repo(t), nil)
 				m.Configure(Settings{Icons: icons})
-				selectNode(t, m, "kept.txt")
-				lines := strings.Split(screen(m, cols, 16), "\n")
-				y := -1
-				for i, line := range lines {
-					if strings.Contains(line, strings.TrimRight(b.label, " ")) {
-						y = i
+				selectNode(t, m, "src")
+				m.tree.Toggle(m.selectedNode(), m.git)
+				m.layout()
+				_ = screen(m, cols, 16)
+				placed := m.toolsPlaced
+				if len(placed) != len(tools) {
+					t.Fatalf("%d columns, icons %q: %d tools of %d", cols, icons, len(placed), len(tools))
+				}
+				var at placedTool
+				for _, p := range placed {
+					if p.spec.tool == spec.tool {
+						at = p
 					}
 				}
-				if y < 0 {
-					t.Fatalf("%d columns: no %q:\n%s", cols, b.label, strings.Join(lines, "\n"))
+				// A pointer resting on it says what it does.
+				m.Mouse(Mouse{X: at.from + 1, Y: m.toolsRow, Drag: true, Button: 3})
+				if !strings.Contains(screen(m, cols, 16), spec.tip[:8]) {
+					t.Errorf("%d columns, icons %q: no tip %q:\n%s", cols, icons, spec.tip, screen(m, cols, 16))
 				}
-				m.Mouse(Mouse{X: b.from, Y: y, Press: true})
-				want := map[fileOp]mode{opNewFile: modePrompt, opNewFolder: modePrompt, opMove: modeMove, opDelete: modePrompt, opMenu: modeMenu}[b.op]
-				if m.mode != want {
-					t.Errorf("%d columns: %q gave mode %v, want %v", cols, b.label, m.mode, want)
+				m.Mouse(Mouse{X: at.from + 1, Y: m.toolsRow, Press: true})
+				switch spec.tool {
+				case toolNewFile, toolNewFolder:
+					if m.mode != modePrompt || !m.prompt.inline.on || m.prompt.inline.folder != (spec.tool == toolNewFolder) {
+						t.Errorf("%d columns: %v gave mode %v, inline %+v", cols, spec.tool, m.mode, m.prompt.inline)
+					}
+				case toolRefresh:
+					if m.mode != modeList || m.message == "" {
+						t.Errorf("%d columns: refresh said %q", cols, m.message)
+					}
+				case toolCollapse:
+					for _, n := range m.fileRows {
+						if n.Expanded {
+							t.Errorf("%d columns: %s still open after collapse all", cols, n.Rel)
+						}
+					}
+				case toolMenu:
+					if m.mode != modeMenu {
+						t.Errorf("%d columns: the menu gave mode %v", cols, m.mode)
+					}
 				}
-			}
-			if n := len(layoutOps(cols)); n != len(opButtons) {
-				t.Errorf("%d columns: %d buttons of %d", cols, n, len(opButtons))
 			}
 		}
 	}
-	for _, b := range layoutOps(40) {
-		if b.to-b.from != runewidth.StringWidth(b.label) {
-			t.Errorf("%q is not as wide as its click", b.label)
+}
+
+// TestANewNameIsTypedInTheTree: a new file's name is typed on a row of its
+// own under the folder it goes in, opened for it, with the cursor there; a
+// rename is typed over the entry's own row, F2 as in VS Code. If it
+// regresses, the name is asked on the bottom line, away from where the eye
+// is.
+func TestANewNameIsTypedInTheTree(t *testing.T) {
+	dir := repo(t)
+	m := New(dir, nil)
+	selectNode(t, m, "src")
+	m.runTool(toolNewFile)
+	for _, r := range "made.go" {
+		m.Key(Key{Name: string(r), Rune: r})
+	}
+	lines := strings.Split(screen(m, 40, 16), "\n")
+	src, typed := -1, -1
+	for i, l := range lines {
+		if strings.Contains(l, "src") && src < 0 {
+			src = i
 		}
+		if strings.Contains(l, "made.go") {
+			typed = i
+		}
+	}
+	if typed != src+1 || !strings.HasPrefix(lines[typed], "    made.go") {
+		t.Fatalf("the name is not typed under src:\n%s", strings.Join(lines, "\n"))
+	}
+	if x, y, visible := m.Draw(vt.NewGrid(40, 16, 0)); !visible || y != typed || x != 4+len("made.go") {
+		t.Errorf("the cursor is at %d,%d (%v), want the end of the name on row %d", x, y, visible, typed)
+	}
+	m.Key(Key{Name: "enter"})
+	if _, err := os.Stat(filepath.Join(dir, "src", "made.go")); err != nil {
+		t.Fatalf("not made: %v", err)
+	}
+
+	selectNode(t, m, "kept.txt")
+	m.Key(Key{Name: "f2"})
+	if m.mode != modePrompt || m.prompt.inline.node == nil || m.prompt.text != "kept.txt" {
+		t.Fatalf("F2 does not rename in the tree: mode %v, %+v", m.mode, m.prompt)
+	}
+	for range "txt" {
+		m.Key(Key{Name: "backspace"})
+	}
+	for _, r := range "md" {
+		m.Key(Key{Name: string(r), Rune: r})
+	}
+	// The tree, not the bottom line, which says what is being renamed.
+	lines = strings.Split(screen(m, 40, 16), "\n")
+	if tree := strings.Join(lines[:15], "\n"); !strings.Contains(tree, "kept.md") || strings.Contains(tree, "kept.txt") {
+		t.Errorf("the new name is not typed over the old:\n%s", strings.Join(lines, "\n"))
+	}
+	m.Key(Key{Name: "enter"})
+	if _, err := os.Stat(filepath.Join(dir, "kept.md")); err != nil {
+		t.Errorf("not renamed: %v", err)
+	}
+}
+
+// TestDroppingAnEntryOnAFolderMovesItAfterAsking: a drag from a file that
+// ends on a folder asks, and enter moves the file there; esc leaves it. A
+// drag that ends on a file still copies the paths. If it regresses, a drag
+// cannot move, or moves without asking.
+func TestDroppingAnEntryOnAFolderMovesItAfterAsking(t *testing.T) {
+	dir := repo(t)
+	m := New(dir, nil)
+	_ = screen(m, 40, 16)
+	row := func(name string) int {
+		for i, n := range m.fileRows {
+			if n.Name == name {
+				return i - m.scroll[ViewFiles] + 2
+			}
+		}
+		t.Fatalf("no %s", name)
+		return -1
+	}
+	drag := func(from, to string) {
+		m.Mouse(Mouse{X: 4, Y: row(from), Press: true})
+		m.Mouse(Mouse{X: 4, Y: row(to), Drag: true})
+		if hint, ok := m.dragHint(); !ok || hint == "" {
+			t.Errorf("no hint while dragging %s to %s", from, to)
+		}
+		m.Mouse(Mouse{X: 4, Y: row(to), Release: true})
+	}
+	drag("kept.txt", "src")
+	if m.mode != modePrompt || !strings.Contains(m.prompt.label, "src") {
+		t.Fatalf("no question on the drop: mode %v, %q", m.mode, m.prompt.label)
+	}
+	m.Key(Key{Name: "esc"})
+	if _, err := os.Stat(filepath.Join(dir, "kept.txt")); err != nil {
+		t.Fatalf("esc moved it: %v", err)
+	}
+	drag("kept.txt", "src")
+	m.Key(Key{Name: "enter"})
+	if _, err := os.Stat(filepath.Join(dir, "src", "kept.txt")); err != nil {
+		t.Errorf("enter did not move it: %v", err)
 	}
 }
 

@@ -134,6 +134,14 @@ type Model struct {
 	// gitFooter is the row the branch and sync are on under the activity
 	// bar, or -1 when there is none.
 	gitFooter int
+	// toolsRow is the row the tools are drawn on, in the panel's own rows,
+	// or -1, and toolsPlaced where on it (tools.go); hover is where the
+	// pointer rests, for their tips.
+	toolsRow    int
+	toolsPlaced []placedTool
+	hover       hoverPoint
+	// inlineCursor is where a name typed in the tree ends (inline.go).
+	inlineCursor inlineCursor
 
 	menu   contextMenu
 	prompt prompt
@@ -187,7 +195,7 @@ type changeRow struct {
 // one: the project, not whichever of its directories the pane was in.
 func New(dir string, opener Opener) *Model {
 	root, repos := reposFor(dir)
-	m := &Model{tree: NewTree(root), opener: opener, now: time.Now, active: -1, gitFooter: -1}
+	m := &Model{tree: NewTree(root), opener: opener, now: time.Now, active: -1, gitFooter: -1, hover: hoverPoint{row: -1}, toolsRow: -1}
 	for _, g := range repos {
 		m.repos = append(m.repos, repoState{git: g})
 	}
@@ -590,10 +598,12 @@ func (m *Model) filesKey(k Key) {
 		}
 	case "m":
 		m.openMenu(n)
-	case "R":
+	case "R", "f2":
 		if n != nil {
 			m.runMenu(actRename, n)
 		}
+	case "z":
+		m.collapseAll()
 	case "s":
 		m.stagePath(n)
 	case ".":

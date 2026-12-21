@@ -21,8 +21,10 @@ const refreshEvery = 2 * time.Second
 // drag over the tree copies paths, so clicks alone are not enough), in SGR's
 // encoding, which has no column limit; the cursor hidden.
 const (
-	enterScreen = "\x1b[?1049h\x1b[?1002h\x1b[?1006h\x1b[?25l"
-	leaveScreen = "\x1b[?1006l\x1b[?1002l\x1b[?25h\x1b[?1049l"
+	enterScreen  = "\x1b[?1049h\x1b[?1002h\x1b[?1006h\x1b[?25l"
+	leaveScreen  = "\x1b[?1006l\x1b[?1002l\x1b[?25h\x1b[?1049l"
+	anyMotionOn  = "\x1b[?1003h"
+	anyMotionOff = "\x1b[?1003l"
 )
 
 // Run runs the explorer on the terminal until it is told to quit.
@@ -33,8 +35,11 @@ func Run(m *Model, in *os.File, out io.Writer) error {
 		return err
 	}
 	defer term.Restore(fd, state)
-	_, _ = io.WriteString(out, enterScreen)
-	defer io.WriteString(out, leaveScreen)
+	// The tree's panel also follows the pointer with no button held
+	// (mode 1003), for the tools' tips (tools.go); the other programs that
+	// use enterScreen have no use for it.
+	_, _ = io.WriteString(out, enterScreen+anyMotionOn)
+	defer io.WriteString(out, anyMotionOff+leaveScreen)
 
 	input := make(chan []byte, 16)
 	go func() {

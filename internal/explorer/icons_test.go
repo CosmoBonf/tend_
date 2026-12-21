@@ -85,8 +85,9 @@ func TestSettingsApplyAndDoNotUndoTheKeys(t *testing.T) {
 // TestTheActivityBarIsHerdrSidebars: with icons on, the panel is laid out
 // as herdr-sidebar's — the activity bar with the views as icons on the
 // left, the one shown in a chip reaching a half block above and below, and
-// a gear against the right edge; the project's name in capitals; the tree;
-// the file buttons where its menus hint was; the branch and sync on the bottom line — and clicks
+// a gear against the right edge; the project's name in capitals, with the
+// tree's tools at its right as VS Code's explorer has them; the tree; the
+// keys' hint; the branch and sync on the bottom line — and clicks
 // still find each part. If it regresses, the bar runs off the panel, a
 // click on an icon lands on the wrong view, or a click on a file selects
 // the one two rows up.
@@ -102,11 +103,11 @@ func TestTheActivityBarIsHerdrSidebars(t *testing.T) {
 	if !strings.HasPrefix(lines[0], " ▄▄▄▄") || !strings.HasPrefix(lines[2], " ▀▀▀▀") {
 		t.Errorf("the shown view's chip reaches above and below:\n%q\n%q", lines[0], lines[2])
 	}
-	if lines[3] != " "+strings.ToUpper(filepath.Base(dir)) || !strings.Contains(strings.Join(lines[4:], "\n"), "kept.txt") {
+	if !strings.HasPrefix(lines[3], " "+strings.ToUpper(filepath.Base(dir))) || !strings.HasSuffix(strings.TrimRight(lines[3], " "), "\uea7f  \uea80  \ueb37  \ueac5  \uea7c") || !strings.Contains(strings.Join(lines[4:], "\n"), "kept.txt") {
 		t.Errorf("the project's name and the tree under the activity bar:\n%s", strings.Join(lines, "\n"))
 	}
-	if !strings.HasPrefix(lines[12], "  +file   +dir   mv   del   …") || !strings.HasPrefix(lines[13], " \ue725 main ⟳") {
-		t.Errorf("the file buttons, and the branch and sync on the bottom line:\n%q\n%q", lines[12], lines[13])
+	if !strings.HasPrefix(lines[12], " ? keys") || !strings.HasPrefix(lines[13], " \ue725 main ⟳") {
+		t.Errorf("the keys' hint, and the branch and sync on the bottom line:\n%q\n%q", lines[12], lines[13])
 	}
 
 	kept := -1

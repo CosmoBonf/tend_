@@ -17,8 +17,17 @@ func TestEveryTableOfThePanelIsInPortugueseToo(t *testing.T) {
 	for _, l := range stageLegend {
 		texts = append(texts, l.text)
 	}
+	for _, t := range tools {
+		texts = append(texts, t.tip, t.plain)
+	}
+	texts = append(texts, "settings (,)", "files (1)", "search (2)", "changes (3)", "enter ok, esc cancels",
+		"/? enter moves, esc does not", "let go to move ", "let go to copy the paths")
 	for _, b := range opButtons {
-		texts = append(texts, b.labels[:]...)
+		for _, w := range b.words {
+			if w != "" {
+				texts = append(texts, w)
+			}
+		}
 	}
 	for _, p := range panelSettings {
 		texts = append(texts, p.label)

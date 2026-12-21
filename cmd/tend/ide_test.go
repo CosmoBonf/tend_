@@ -589,3 +589,87 @@ func TestTheFilesStayAsideAlone(t *testing.T) {
 		return panelAside(s) && strings.Contains(s, "code · kept.txt") && strings.Contains(s, "1 one")
 	})
 }
+
+// TestThePlusOpensMoreTerminalsSideBySide: the "+" beside the status bar's
+// terminal button opens one more terminal at the bottom, beside the other,
+// as VS Code's panel does; the button hides and shows them all, and tend
+// desktop's title bar asks for the same through its OSC. If it regresses,
+// there is only ever one terminal under the code, or the window's Terminal
+// button does nothing.
+func TestThePlusOpensMoreTerminalsSideBySide(t *testing.T) {
+	project := gitProject(t)
+	a, _ := realIDE(t, "plus", "")
+	a.waitForScreen(t, "the files over the spaces", panelAside)
+	a.sendUntil(t, "cd "+project+" && echo in-project\n", "the shell in the project", func(s string) bool { return strings.Contains(s, "│in-project") })
+	a.waitForScreen(t, "the project's files", func(s string) bool { return strings.Contains(s, "  kept.txt") })
+	a.clickAt(t, 8, a.lineContaining(t, "  kept.txt"))
+	a.waitForScreen(t, "the code", func(s string) bool { return strings.Contains(s, "code · kept.txt") })
+
+	bar := func() string { return a.lines()[len(a.lines())-1] }
+	press := func(label string) {
+		t.Helper()
+		a.waitForScreen(t, label+" on the bar", func(string) bool { return strings.Contains(bar(), label) })
+		a.clickAt(t, columnOfString(bar(), label)+2, len(a.lines()))
+	}
+	terminals := func(s string) int {
+		most := 0
+		for _, line := range strings.Split(s, "\n") {
+			most = max(most, strings.Count(line, " terminal ─"))
+		}
+		return most
+	}
+	press(" + ")
+	a.waitForScreen(t, "the first terminal", func(s string) bool { return terminals(s) == 1 && strings.Contains(bar(), "▾ terminal") })
+	a.sendUntil(t, "echo first-one\n", "typed in the first", func(s string) bool { return strings.Contains(s, "first-one") })
+	press(" + ")
+	a.waitForScreen(t, "two terminals side by side", func(s string) bool { return terminals(s) == 2 })
+	// The new one has the keyboard, and the first is still there.
+	a.sendUntil(t, "echo second-one\n", "typed in the second", func(s string) bool {
+		return strings.Contains(s, "second-one") && strings.Contains(s, "first-one")
+	})
+	press(" + ")
+	a.waitForScreen(t, "three", func(s string) bool { return terminals(s) == 3 })
+
+	press("▾ terminal")
+	a.waitForScreen(t, "all of them hidden", func(s string) bool { return terminals(s) == 0 && strings.Contains(bar(), "▴ terminal") })
+	// As tend desktop's Terminal button asks for it.
+	a.send(t, "\x1b]7717;cmd;terminal\x1b\\")
+	a.waitForScreen(t, "all three back", func(s string) bool { return terminals(s) == 3 && strings.Contains(s, "second-one") })
+	a.send(t, "\x1b]7717;cmd;terminal\x1b\\")
+	a.waitForScreen(t, "hidden by the window", func(s string) bool { return terminals(s) == 0 })
+	a.send(t, "\x1b]7717;cmd;new-terminal\x1b\\")
+	a.waitForScreen(t, "a fourth, and the rest back", func(s string) bool { return terminals(s) == 4 })
+	// Each of a width: the new one halves the widest, not the last.
+	for _, line := range a.lines() {
+		if strings.Count(line, " terminal ─") == 4 {
+			for _, part := range strings.Split(line, "┐┌")[1:] {
+				if w := len([]rune(part)); w < 10 {
+					t.Errorf("a terminal %d columns wide: %q", w, line)
+				}
+			}
+		}
+	}
+}
+
+// TestATipComesUpOverTheFilesPanelsTools: in the real client, the pointer
+// resting on a tool at the top of the files panel, with no button held,
+// brings its tip up on the panel's bottom line. If it regresses, the
+// motion never reaches the panel and the icons say nothing of what they do.
+func TestATipComesUpOverTheFilesPanelsTools(t *testing.T) {
+	project := gitProject(t)
+	a, _ := realIDE(t, "tips", "")
+	a.waitForScreen(t, "the files over the spaces", panelAside)
+	a.sendUntil(t, "cd "+project+" && echo in-project\n", "the shell in the project", func(s string) bool { return strings.Contains(s, "│in-project") })
+	a.waitForScreen(t, "the project's files", func(s string) bool { return strings.Contains(s, "  kept.txt") })
+	// With icons off the tools are on the panel's bottom row, in plain
+	// text: "+f +d ⟳ ⊟ …", the "…" the menu.
+	row := a.lineContaining(t, "+f +d")
+	col := columnOfString(a.lines()[row-1], "…") + 1
+	for i := 0; i < 20 && !strings.Contains(strings.Join(a.lines(), "\n"), "more: rename"); i++ {
+		a.send(t, "\x1b[<35;"+itoa(col)+";"+itoa(row)+"M")
+		time.Sleep(100 * time.Millisecond)
+	}
+	a.waitForScreen(t, "the menu's tip", func(s string) bool { return strings.Contains(s, "more: rename") })
+	a.clickAt(t, col, row)
+	a.waitForScreen(t, "the menu", func(s string) bool { return strings.Contains(s, "Rename…") && strings.Contains(s, "Delete") })
+}

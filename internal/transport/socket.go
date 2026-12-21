@@ -228,3 +228,36 @@ func Sessions() ([]string, error) {
 	}
 	return out, nil
 }
+
+// DesktopSocketPath is where tend desktop's window listens while it shows a
+// session: the files panel, a program in one of the session's panes, finds
+// the window there and hands it the files to open. A directory of its own,
+// for the reason the automation socket has one.
+func DesktopSocketPath(name string) (string, error) {
+	if name == "" {
+		name = DefaultSessionName
+	}
+	if err := validSessionName(name); err != nil {
+		return "", err
+	}
+	dir, err := runtimeDir()
+	if err != nil {
+		return "", err
+	}
+	path := filepath.Join(dir, "desktop", name+".sock")
+	if err := checkPathLength(path); err != nil {
+		return "", err
+	}
+	return path, nil
+}
+
+// DesktopSocketFor is the desktop socket of the session whose automation
+// socket is api, which is what a pane is told (TEND_SOCKET_PATH). A pane is
+// not told its session's name, and the server may have been started with a
+// runtime directory this process does not know.
+func DesktopSocketFor(api string) string {
+	if api == "" {
+		return ""
+	}
+	return filepath.Join(filepath.Dir(filepath.Dir(api)), "desktop", filepath.Base(api))
+}

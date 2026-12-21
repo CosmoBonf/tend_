@@ -3,6 +3,16 @@
 What changed in each release of tend, newest first. The same text is each
 release's notes on GitHub and what "what's new" shows inside tend.
 
+## Unreleased
+
+#### New
+- **tend desktop.** tend in a window of its own, for macOS, Linux and Windows (through WSL there): the session as the terminal shows it, every space and pane, beside an editor — VS Code's — with a tab per file and a spelling checker for code that knows Portuguese and English and offers the right word; viewers for images, PDFs, markdown written as Typora shows it, CSV as a table, audio, video and HTML; and an inspector like a browser's, with the console, the network and the elements of a site or of an app built on Chromium, and a Logs tab for any other program. A file chosen in the files panel opens in the window, in the middle of the tab where the code pane is, with the files to its left and the agent to its right; the title bar's Terminal, "+" and Editor buttons each open their part and close it on the next click; saving never writes over what an agent changed meanwhile. See docs/DESKTOP.md.
+
+- **More than one terminal at the bottom.** In the ide layout a "+" beside the status bar's "▴ terminal" opens one more terminal under the code, beside the others, as VS Code's panel does; each new one halves the widest, so they stay of a width. "▾ terminal" hides them all and brings them all back.
+
+#### Changed
+- **The files panel's tools are at the top, as in VS Code.** New file, new folder, refresh, collapse all and the menu are icons at the right of the project's name, and a pointer resting on one says what it does and its key. A new name is typed in the tree, on the row where the entry will be, and `F2` renames over the entry's own row. Moving and deleting left the row of buttons — delete was one slip of the mouse away — for the menu and their keys; a file dragged onto a folder moves there after enter. The ssh panel keeps its buttons under the list, rounded now and coloured: green to make, blue to move, red to delete.
+
 ## v0.15.0 — 2026-12-16
 
 The first release of this repository, for macOS and Linux; on Windows, inside WSL.

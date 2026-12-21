@@ -130,7 +130,9 @@ These are herdr's rules and they are enforced here by where code lives:
 - No `panic` in production paths. Errors are returned and named
   (`session.ErrNoSuchPane`, `proto.ErrUnknownMethod`).
 - New dependencies need a reason. Current ones: `creack/pty`, `BurntSushi/toml`,
-  `mattn/go-runewidth`, `golang.org/x/term`.
+  `mattn/go-runewidth`, `golang.org/x/term`. tend desktop (`desktop/`) is a
+  module of its own with its own, listed with their reasons in
+  docs/DESKTOP.md; nothing of it reaches tend's binary.
 - Platform code is compile-gated by filename (`foreground_linux.go`,
   `foreground_other.go`), not by runtime checks.
 - Every behaviour change comes with a test. Test names are sentences, and the

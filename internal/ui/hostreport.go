@@ -25,6 +25,11 @@ type HostReport struct {
 	// Focus is a focus report (mode 1004): FocusIn or FocusOut, and then the
 	// other fields mean nothing.
 	Focus WindowFocus
+	// Command is what tend desktop's window asks of this client — its
+	// title bar's Terminal button, say — as `OSC 7717 ; cmd ; name ST` on
+	// the input; then the other fields mean nothing. A terminal never sends
+	// it, and a person cannot type it.
+	Command string
 }
 
 // WindowFocus is what a focus report says about the terminal's window.
@@ -100,6 +105,15 @@ func parseHostReport(b []byte) (report *HostReport, n int, ok, partial bool) {
 	case len(b) < len(scheme) && bytes.HasPrefix([]byte(scheme), b) && len(b) >= 3:
 		return nil, 0, false, true
 
+	case bytes.HasPrefix(b, []byte(desktopCommand)):
+		end, termLen := oscEnd(b)
+		if end < 0 {
+			return nil, 0, false, true
+		}
+		return &HostReport{Command: string(b[len(desktopCommand):end])}, end + termLen, true, false
+	case len(b) < len(desktopCommand) && bytes.HasPrefix([]byte(desktopCommand), b) && len(b) >= 3:
+		return nil, 0, false, true
+
 	case bytes.HasPrefix(b, []byte("\x1b]10;")), bytes.HasPrefix(b, []byte("\x1b]11;")):
 		end, termLen := oscEnd(b)
 		if end < 0 {
@@ -118,6 +132,10 @@ func parseHostReport(b []byte) (report *HostReport, n int, ok, partial bool) {
 	}
 	return nil, 0, false, false
 }
+
+// desktopCommand begins what tend desktop's window sends to ask for one of
+// this client's commands.
+const desktopCommand = "\x1b]7717;cmd;"
 
 // oscEnd finds where an OSC ends: BEL or ST.
 func oscEnd(b []byte) (end, termLen int) {

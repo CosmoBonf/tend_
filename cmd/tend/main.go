@@ -66,6 +66,7 @@ commands that need no server:
   watch             run a command on a pty and report its agent state
   session           run several commands as panes in one process
   bridge            carry a session over stdin and stdout, for ssh
+  desktop-bridge    what tend desktop's window runs to show a session
   completion        print a shell completion script (bash, zsh, fish)
   version           print the version
 
@@ -201,6 +202,8 @@ func main() {
 		err = runIntegration(args[1:])
 	case "bridge":
 		err = runBridge(args[1:])
+	case "desktop-bridge":
+		err = runDesktopBridge(args[1:])
 	case "completion":
 		err = runCompletion(args[1:])
 	case "version":

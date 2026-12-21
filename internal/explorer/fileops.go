@@ -23,10 +23,14 @@ import (
 // menu behind a right-click was not somewhere they had looked. So they are
 // buttons under the list too, the same ones on both panels.
 
-// opButton is one of those buttons: its words, shorter and shorter.
+// opButton is one of those buttons: a mark in its colour, and its word,
+// shorter and shorter. The first is the word alone, drawn after the mark;
+// the others are the whole of what is shown, the mark among it or not.
 type opButton struct {
-	labels [3]string
-	op     fileOp
+	mark  string
+	words [4]string
+	tone  vt.Color
+	op    fileOp
 }
 
 type fileOp int
@@ -39,36 +43,86 @@ const (
 	opMenu
 )
 
+// The colours are Breeze's, as tend desktop's window and its terminal are:
+// green for what makes, blue for what moves, red for what deletes. In RGB
+// rather than the terminal's numbered colours, which drew the buttons as
+// grey blocks the owner found hard on the eye.
+var (
+	toneMake   = vt.RGBColor(0x2e, 0xcc, 0x71)
+	toneMove   = vt.RGBColor(0x3d, 0xae, 0xe9)
+	toneDelete = vt.RGBColor(0xed, 0x55, 0x65)
+	toneMenu   = vt.RGBColor(0xbd, 0xc3, 0xc7)
+	pillBG     = vt.RGBColor(0x31, 0x36, 0x3b)
+	pillFG     = vt.RGBColor(0xef, 0xf0, 0xf1)
+)
+
 var opButtons = []opButton{
-	{[3]string{" + file ", " +file ", " +f "}, opNewFile},
-	{[3]string{" + folder ", " +dir ", " +d "}, opNewFolder},
-	{[3]string{" move ", " mv ", " mv "}, opMove},
-	{[3]string{" delete ", " del ", " del "}, opDelete},
-	{[3]string{" … ", " … ", " …"}, opMenu},
+	{"+", [4]string{"file", "+file", "+file", "+f"}, toneMake, opNewFile},
+	{"+", [4]string{"folder", "+folder", "+dir", "+d"}, toneMake, opNewFolder},
+	{"→", [4]string{"move", "→move", "mv", "mv"}, toneMove, opMove},
+	{"✕", [4]string{"delete", "✕del", "del", "del"}, toneDelete, opDelete},
+	{"…", [4]string{"", "…", "…", "…"}, toneMenu, opMenu},
 }
 
+// Half blocks in the pill's colour round its ends off: every font has them,
+// where the rounded caps of a powerline font would be boxes in most.
+const (
+	capLeft  = "▐"
+	capRight = "▌"
+)
+
 // placedButton is a button where it is drawn, the one description the
-// drawing and a click read.
+// drawing and a click read. label is all of what is drawn, caps included;
+// the mark and the word are its parts, drawn in their own colours.
 type placedButton struct {
 	from, to int
 	label    string
+	caps     bool
+	mark     string
+	word     string
+	tone     vt.Color
 	op       fileOp
 }
 
-// layoutOps places the buttons on a line of cols columns, in the longest
-// words that fit them all.
+// layoutOps places the buttons on a line of cols columns: a rounded button
+// with a mark and a word when they all fit, then rounded ones with shorter
+// words, then the shortest words alone.
 func layoutOps(cols int) []placedButton {
 	var placed []placedButton
-	for size := 0; size < 3; size++ {
+	for size := 0; size < len(opButtons[0].words); size++ {
 		placed = placed[:0]
 		x := 1
-		for _, b := range opButtons {
-			label := i18n.T(b.labels[size])
-			w := runewidth.StringWidth(label)
+		for i, b := range opButtons {
+			pb := placedButton{caps: size < 3, tone: b.tone, op: b.op}
+			switch {
+			case size == 0 && b.words[0] != "":
+				pb.mark, pb.word = b.mark, " "+i18n.T(b.words[0])
+			case size == 0:
+				pb.mark = b.mark
+			default:
+				pb.word = i18n.T(b.words[size])
+				// The mark keeps its colour where the shorter words have it.
+				if rest, ok := strings.CutPrefix(pb.word, b.mark); ok && rest != "" {
+					pb.mark, pb.word = b.mark, rest
+				}
+			}
+			pb.label = pb.mark + pb.word
+			switch {
+			case pb.caps:
+				pb.label = capLeft + pb.label + capRight
+			case i == len(opButtons)-1:
+				// The narrowest panel has not a column more: the last one
+				// goes without its right edge.
+				pb.label = " " + pb.label
+			default:
+				pb.label = " " + pb.label + " "
+			}
+			w := runewidth.StringWidth(pb.label)
 			if x+w > cols {
 				break
 			}
-			placed = append(placed, placedButton{x, x + w, label, b.op})
+			pb.from, pb.to = x, x+w
+			placed = append(placed, pb)
 			x += w + 1
 		}
 		if len(placed) == len(opButtons) {
@@ -81,8 +135,25 @@ func layoutOps(cols int) []placedButton {
 // drawOps draws them on row y and returns the column after the last.
 func drawOps(g *vt.Grid, y, cols int) int {
 	x := 1
+	cap := vt.Style{FG: pillBG}
 	for _, b := range layoutOps(cols) {
-		x = put(g, b.from, y, b.label, styleButton, cols)
+		x = b.from
+		if b.caps {
+			x = put(g, x, y, capLeft, cap, cols)
+		} else {
+			x = put(g, x, y, " ", vt.Style{BG: pillBG}, cols)
+		}
+		x = put(g, x, y, b.mark, vt.Style{FG: b.tone, BG: pillBG, Attrs: vt.AttrBold}, cols)
+		wordStyle := vt.Style{FG: pillFG, BG: pillBG}
+		if b.mark == "" {
+			wordStyle = vt.Style{FG: b.tone, BG: pillBG, Attrs: vt.AttrBold}
+		}
+		x = put(g, x, y, b.word, wordStyle, cols)
+		if b.caps {
+			x = put(g, x, y, capRight, cap, cols)
+		} else if x < b.to {
+			x = put(g, x, y, " ", vt.Style{BG: pillBG}, cols)
+		}
 	}
 	return x
 }
@@ -301,24 +372,32 @@ func (m *Model) moveTarget() string {
 }
 
 func (m *Model) moveHere() {
-	from, dir := m.moving.from, m.moveTarget()
+	if m.moveTo(m.moving.from, m.moveTarget()) {
+		m.mode = modeList
+	}
+}
+
+// moveTo moves a file or folder into dir, and says so; false when it did
+// not, having said why. The chooser's green button and a drop on a folder
+// of the tree both end here.
+func (m *Model) moveTo(from, dir string) bool {
 	name := filepath.Base(from)
 	if problem := moveProblem(name, filepath.Dir(from), dir, insideOf(dir, from, string(filepath.Separator))); problem != "" {
 		m.say(problem, true)
-		return
+		return false
 	}
 	to := filepath.Join(dir, name)
 	// A rename replaces a file already there without a word.
 	if exists(to) {
 		m.say(i18n.T("there is a ")+name+i18n.T(" there already: not moved"), true)
-		return
+		return false
 	}
 	if err := os.Rename(from, to); err != nil {
 		if errors.Is(err, syscall.EXDEV) {
 			err = errors.New(i18n.T("that folder is on another disk: not moved"))
 		}
 		m.fail(err)
-		return
+		return false
 	}
 	m.mode = modeList
 	m.Refresh()
@@ -326,6 +405,7 @@ func (m *Model) moveHere() {
 		m.reveal(filepath.ToSlash(m.relToRoot(to)))
 	}
 	m.say(i18n.T("moved ")+name+i18n.T(" to ")+m.moveLabel(dir), false)
+	return true
 }
 
 // moveLabel is a folder as the panel names it: from the project when it is

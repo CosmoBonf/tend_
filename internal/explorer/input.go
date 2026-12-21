@@ -2,6 +2,7 @@ package explorer
 
 import (
 	"bytes"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -172,6 +173,9 @@ func arrowKey(final byte) any {
 		return Key{Name: "home"}
 	case 'F':
 		return Key{Name: "end"}
+	case 'Q':
+		// F2, as xterm sends it (SS3 Q), which renames as in VS Code.
+		return Key{Name: "f2"}
 	}
 	return nil
 }
@@ -216,6 +220,8 @@ func csiEvent(params string, final byte) any {
 			return Key{Name: "pgdown"}
 		case "3":
 			return Key{Name: "delete"}
+		case "12":
+			return Key{Name: "f2"} // rxvt's F2
 		}
 		return nil
 	}
@@ -227,6 +233,23 @@ const doubleClick = 400 * time.Millisecond
 
 // Mouse handles a click or a turn of the wheel.
 func (m *Model) Mouse(ev Mouse) {
+	if ev.Drag && ev.Button == 3 && m.press == nil {
+		// The pointer moving with no button held (mode 1003): only where it
+		// rests is kept, for the tools' tips.
+		m.hover = hoverPoint{row: ev.Y, x: ev.X}
+		return
+	}
+	if ev.Press {
+		m.hover = hoverPoint{row: -1}
+	}
+	if ev.Press && ev.Button == 0 && ev.Y == m.toolsRow && m.toolsRow >= 0 && m.mode == modeList && m.view == ViewFiles {
+		// The tools: at the right of the project's name, or at the bottom
+		// with no activity bar.
+		if t, ok := toolAt(m.toolsPlaced, ev.X); ok {
+			m.runTool(t.tool)
+			return
+		}
+	}
 	if m.press != nil && (ev.Drag || ev.Release) {
 		// A gesture begun on the tree is the tree's until the button comes
 		// up, wherever the pointer goes meanwhile: over the activity bar,
@@ -325,9 +348,6 @@ func (m *Model) Mouse(ev Mouse) {
 		if m.message != "" {
 			m.message = ""
 			return
-		}
-		if op, ok := opAt(ev.X, m.cols); ok {
-			m.runOp(op)
 		}
 		return
 	}
@@ -436,10 +456,49 @@ func (m *Model) treeGesture(ev Mouse) {
 	}
 	m.press = nil
 	if p.dragged {
+		if dir, ok := m.dropFolder(p); ok {
+			m.askDrop(m.tree.Path(p.from), dir)
+			return
+		}
 		m.copyPaths(p.from, p.to)
 		return
 	}
 	m.clickFile(p.from, p.double)
+}
+
+// dropFolder is the folder a drag that ends now would move its first entry
+// into: the folder it ends on, when that is not the entry itself, inside
+// it, or where it already is. A drag that ends anywhere else copies the
+// paths it covered, as it always did.
+func (m *Model) dropFolder(p *treePress) (string, bool) {
+	if p == nil || !p.dragged || p.to == nil || !p.to.Dir || p.to == p.from || m.rowOf(p.from) < 0 {
+		return "", false
+	}
+	from, dir := m.tree.Path(p.from), m.tree.Path(p.to)
+	if filepath.Dir(from) == dir || insideOf(dir, from, string(filepath.Separator)) {
+		return "", false
+	}
+	return dir, true
+}
+
+// askDrop asks before moving what was dropped on a folder, as VS Code
+// does: a drag meant to copy paths can end on a folder too. Enter moves.
+func (m *Model) askDrop(from, dir string) {
+	m.ask(i18n.T("move ")+filepath.Base(from)+i18n.T(" to ")+m.moveLabel(dir)+i18n.T("/? enter moves, esc does not"), "", func(m *Model, _ string) {
+		m.moveTo(from, dir)
+	})
+}
+
+// dragHint is what letting go of a drag in progress would do.
+func (m *Model) dragHint() (string, bool) {
+	p := m.press
+	if p == nil || !p.dragged {
+		return "", false
+	}
+	if dir, ok := m.dropFolder(p); ok {
+		return i18n.T("let go to move ") + p.from.Name + i18n.T(" to ") + m.moveLabel(dir) + "/", true
+	}
+	return i18n.T("let go to copy the paths"), true
 }
 
 // dragRange is the rows a drag in progress covers, first to last, or -1 and

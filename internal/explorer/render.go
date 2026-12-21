@@ -72,6 +72,7 @@ func (m *Model) Draw(g *vt.Grid) (cx, cy int, visible bool) {
 	m.Resize(g.Cols(), g.Rows())
 	m.bar = m.barActive()
 	if !m.bar {
+		m.toolsRow, m.toolsPlaced = -1, nil
 		return m.drawBody(g)
 	}
 	// herdr-sidebar's layout: the activity bar, the project's name, the
@@ -98,7 +99,18 @@ func (m *Model) Draw(g *vt.Grid) (cx, cy int, visible bool) {
 		}
 	}
 	m.drawActivityBar(g)
-	put(g, 1, barRows+1, truncate(strings.ToUpper(m.projectName()), cols-2), styleProject, cols)
+	// The project's name, and the tools at its right while the tree is
+	// shown; the name gives way to them.
+	nameEnd := cols - 1
+	m.toolsRow, m.toolsPlaced = -1, nil
+	if m.view == ViewFiles && m.mode == modeList {
+		if placed := layoutTools(m.settings.Icons, 8, cols); placed != nil {
+			m.toolsRow, m.toolsPlaced = barRows+1, placed
+			nameEnd = placed[0].from - 1
+			m.drawTools(g, barRows+1, placed)
+		}
+	}
+	put(g, 1, barRows+1, truncate(strings.ToUpper(m.projectName()), nameEnd-1), styleProject, nameEnd)
 	if m.gitFooter >= 0 {
 		m.drawGitFooter(g, m.gitFooter)
 	}
@@ -224,19 +236,40 @@ func (m *Model) drawHeader(g *vt.Grid) {
 func (m *Model) drawFiles(g *vt.Grid) {
 	v := ViewFiles
 	rows := m.listRows()
-	if len(m.fileRows) == 0 {
+	m.inlineCursor = inlineCursor{}
+	place := m.inlinePlace()
+	if len(m.fileRows) == 0 && !place.ok {
 		put(g, 2, 2, i18n.T("empty directory"), styleDim, m.cols)
+	}
+	// The row being named is kept in view.
+	if place.ok {
+		if place.at < m.scroll[v] {
+			m.scroll[v] = place.at
+		} else if place.at >= m.scroll[v]+rows {
+			m.scroll[v] = place.at - rows + 1
+		}
 	}
 	// The rows a drag covers are drawn selected, so what letting go will
 	// copy is in view.
 	lo, hi := m.dragRange()
+	total := len(m.fileRows)
+	if place.ok && place.rename == nil {
+		total++ // the new entry's row, not yet in the tree
+	}
 	for i := 0; i < rows; i++ {
 		at := m.scroll[v] + i
-		if at >= len(m.fileRows) {
+		if at >= total {
 			break
 		}
-		n := m.fileRows[at]
 		y := 2 + i
+		if place.ok && at == place.at {
+			m.drawInlineRow(g, y, place)
+			continue
+		}
+		if place.ok && place.rename == nil && at > place.at {
+			at--
+		}
+		n := m.fileRows[at]
 		m.drawFileRow(g, y, n, at == m.cursor[v] || at >= lo && at <= hi)
 	}
 }
@@ -434,6 +467,12 @@ func (m *Model) drawFooter(g *vt.Grid) (int, int, bool) {
 	y := m.rows - 1
 	if m.mode == modeCommit || m.mode == modePrompt {
 		label, text := i18n.T("commit: "), m.input
+		if m.mode == modePrompt && m.inlineCursor.ok {
+			// The name is typed in the tree, where the entry will be; here
+			// is what it is for, and how to answer.
+			put(g, 1, y, truncate(m.prompt.label+" · "+i18n.T("enter ok, esc cancels"), m.cols-2), styleDim, m.cols)
+			return m.inlineCursor.x, m.inlineCursor.y, true
+		}
 		if m.mode == modePrompt {
 			// The question on the rows above, the answer on this one: a
 			// question like "delete src and everything in it?" does not fit
@@ -452,6 +491,44 @@ func (m *Model) drawFooter(g *vt.Grid) (int, int, bool) {
 		}
 		x = put(g, x, y, text, styleNormal, m.cols)
 		return x, y, true
+	}
+	if m.view == ViewFiles && !m.bar && m.mode == modeList {
+		// With no activity bar the tools are here, at the bottom, where
+		// the header has no room for them; the "…" is the menu. What would
+		// cover them — a message, a tip, what a drag will do — goes on the
+		// row above, so they are always there.
+		if placed := layoutTools(m.settings.Icons, 1, m.cols-1); placed != nil {
+			m.toolsRow, m.toolsPlaced = y, placed
+			hint := i18n.T("? keys")
+			if w := runewidth.StringWidth(hint) + 2; placed[0].from > w {
+				put(g, 1, y, hint, styleDim, m.cols)
+			}
+			m.drawTools(g, y, placed)
+			above, style := m.message, styleDim
+			if m.messageErr {
+				style = styleErr
+			}
+			if tip := m.tip(); tip != "" {
+				above, style = tip, styleAccent
+			} else if hint, ok := m.dragHint(); ok {
+				above, style = hint, styleAccent
+			}
+			if above != "" {
+				fill(g, y-1, 0, m.cols, styleNormal)
+				put(g, 1, y-1, truncate(above, m.cols-2), style, m.cols)
+			}
+			return 0, 0, false
+		}
+	}
+	// What the thing under the pointer does, and what a drag will do, come
+	// before a message: they are what is being looked at.
+	if tip := m.tip(); tip != "" {
+		put(g, 1, y, truncate(tip, m.cols-2), styleAccent, m.cols)
+		return 0, 0, false
+	}
+	if hint, ok := m.dragHint(); ok {
+		put(g, 1, y, truncate(hint, m.cols-2), styleAccent, m.cols)
+		return 0, 0, false
 	}
 	if m.message != "" {
 		style := styleDim
@@ -472,13 +549,6 @@ func (m *Model) drawFooter(g *vt.Grid) (int, int, bool) {
 	}
 	if m.mode == modeHelp {
 		hint = i18n.T("any key closes this")
-	} else if m.view == ViewFiles {
-		// The buttons, in the place of herdr-sidebar's "m / right-click for
-		// menus": the last of them is that menu.
-		if x := drawOps(g, y, m.cols); x+runewidth.StringWidth(i18n.T(" ? keys")) < m.cols {
-			put(g, x+1, y, i18n.T("? keys"), styleDim, m.cols)
-		}
-		return 0, 0, false
 	}
 	put(g, 1, y, truncate(hint, m.cols-2), styleDim, m.cols)
 	return 0, 0, false

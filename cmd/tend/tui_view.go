@@ -373,6 +373,7 @@ func (t *tui) handleMouse(ev ui.MouseEvent) error {
 		onLog := ui.StatusLogAt(frame, t.cols, t.rows, ev.X, ev.Y)
 		onRemote := ui.StatusRemoteAt(frame, t.cols, t.rows, ev.X, ev.Y)
 		onTurn := ui.StatusTurnAt(frame, t.cols, t.rows, ev.X, ev.Y)
+		onAdd := ui.StatusAddAt(frame, t.cols, t.rows, ev.X, ev.Y)
 		ide := t.config.IDELayout()
 		t.mu.Unlock()
 		if onRemote {
@@ -381,6 +382,9 @@ func (t *tui) handleMouse(ev ui.MouseEvent) error {
 		}
 		if onTurn {
 			return t.turnBottom()
+		}
+		if onAdd {
+			return t.newTerminal()
 		}
 		if onLog && ide {
 			return t.toggleBottom()

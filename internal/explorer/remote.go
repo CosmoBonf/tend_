@@ -888,7 +888,7 @@ func (r *Remote) Mouse(ev Mouse) {
 var (
 	styleRemoteDir  = vt.Style{FG: vt.IndexedColor(4), Attrs: vt.AttrBold}
 	styleRemoteLink = vt.Style{FG: vt.IndexedColor(6)}
-	styleButton     = vt.Style{BG: vt.IndexedColor(8)}
+	styleButton     = vt.Style{FG: pillFG, BG: pillBG} // as the file buttons (fileops.go)
 	styleButtonGo   = vt.Style{BG: vt.IndexedColor(2), FG: vt.IndexedColor(0), Attrs: vt.AttrBold}
 	// styleNear is the heading while this machine's folders are up, so
 	// which machine is shown is never a guess.

@@ -3,3 +3,9 @@
 *.test
 *.out
 .DS_Store
+/desktop/build/bin/
+/desktop/frontend/node_modules/
+/desktop/frontend/dist/*
+!/desktop/frontend/dist/.gitkeep
+/desktop/frontend/wailsjs/
+/desktop/frontend/package.json.md5

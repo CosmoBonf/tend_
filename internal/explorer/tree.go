@@ -158,6 +158,20 @@ func (t *Tree) Rows(g Git) []*Node {
 	return out
 }
 
+// CollapseAll closes every directory, keeping what was read of them.
+func (t *Tree) CollapseAll() {
+	var walk func(n *Node)
+	walk = func(n *Node) {
+		for _, c := range n.Children {
+			if c.Dir {
+				c.Expanded = false
+				walk(c)
+			}
+		}
+	}
+	walk(t.top)
+}
+
 // Toggle opens a closed directory and closes an open one.
 func (t *Tree) Toggle(n *Node, g Git) {
 	if !n.Dir {

@@ -169,6 +169,11 @@ func (o *SessionOpener) ShowChanged(path string, line int, dir string) (bool, er
 	if o.agentAt.IsZero() || time.Since(o.agentAt) > agentLinger {
 		return false, nil
 	}
+	// tend desktop's window shows what the agent changed in a tab of its
+	// editor, behind the one being read.
+	if o.toDesktop(path, line, false, true) {
+		return true, nil
+	}
 	code := codePaneOf(panes)
 	if code.id == "" && o.codeShown {
 		return false, nil

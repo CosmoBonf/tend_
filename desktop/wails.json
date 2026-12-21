@@ -1,0 +1,15 @@
+{
+  "$schema": "https://wails.io/schemas/config.v2.json",
+  "name": "tend",
+  "outputfilename": "tend-desktop",
+  "frontend:install": "npm install",
+  "frontend:build": "npm run build",
+  "frontend:dev:watcher": "npm run dev",
+  "frontend:dev:serverUrl": "auto",
+  "info": {
+    "productName": "tend",
+    "companyName": "tend",
+    "productVersion": "0.16.0",
+    "comments": "tend, in a window of its own"
+  }
+}

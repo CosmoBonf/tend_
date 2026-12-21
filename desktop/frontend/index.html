@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>tend</title>
+</head>
+<body>
+  <div id="app">
+    <header id="titlebar" style="--wails-draggable: drag">
+      <div class="brand"><span class="logo"></span><span class="name">tend</span><span id="session-name" class="muted"></span></div>
+      <div id="title-text" class="title-text"></div>
+      <nav class="segmented" style="--wails-draggable: no-drag">
+        <button id="btn-terminal" data-i18n-title="Terminal"></button>
+        <button id="btn-new-terminal" data-i18n-title="New terminal"></button>
+        <button id="btn-editor" data-i18n-title="Editor"></button>
+        <button id="btn-inspector" data-i18n-title="Inspector"></button>
+      </nav>
+    </header>
+    <main id="workbench">
+      <section id="term-pane"><div id="term"></div>
+        <div id="term-overlay" hidden><div class="card"><h2 id="overlay-title"></h2><p id="overlay-text"></p><button id="overlay-retry" class="primary"></button></div></div>
+      </section>
+      <div class="splitter v" id="split-editor" hidden></div>
+      <section id="editor-pane" hidden>
+        <div class="tabbar" id="tabs"></div>
+        <div class="editor-toolbar" id="editor-toolbar"></div>
+        <div id="editor-body"><div id="monaco"></div><div id="viewer" hidden></div>
+          <div id="editor-empty" class="empty"></div>
+        </div>
+      </section>
+    </main>
+    <div class="splitter h" id="split-inspector" hidden></div>
+    <section id="inspector" hidden></section>
+    <footer id="statusbar">
+      <span id="st-conn" class="dot"></span><span id="st-session"></span>
+      <span class="grow"></span>
+      <span id="st-spell"></span><span id="st-pos"></span><span id="st-lang"></span><span id="st-enc"></span>
+    </footer>
+    <div id="modal-root"></div>
+    <div id="toast-root"></div>
+  </div>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

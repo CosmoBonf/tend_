@@ -1,12 +1,16 @@
 package main
 
 import (
+	"slices"
+
 	"github.com/auth-com-br/tend/internal/explorer"
 	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/proto"
 )
 
-// The bottom of the ide layout: a terminal under the code, which the status
+// The bottom of the ide layout: terminals under the code — as many as the
+// "+" beside the status bar's button opens, side by side, as VS Code's
+// panel splits them — which the status
 // bar's "▴ terminal" opens and hides, and the live log (tui_log.go), which
 // "⇄ log" beside it turns the same place into, and back — as the sidebar's
 // list turns from the spaces to the ssh connections.
@@ -20,9 +24,18 @@ import (
 // bottomHidden is the choice of showing neither.
 const bottomHidden = "hidden"
 
-// bottomPanesLocked is the terminal and the log of a tab, drawn or not, or
-// zero for one there is not.
+// bottomPanesLocked is a tab's terminal and log, drawn or not, or zero for
+// one there is not. terminal is the first of its terminals; all of them are
+// in terminals, in the session's order.
 func (t *tui) bottomPanesLocked(tab uint64) (terminal, log uint64) {
+	terminals, log := t.bottomTerminalsLocked(tab)
+	if len(terminals) > 0 {
+		terminal = terminals[0]
+	}
+	return terminal, log
+}
+
+func (t *tui) bottomTerminalsLocked(tab uint64) (terminals []uint64, log uint64) {
 	in := t.panesOfTabLocked(tab)
 	if opened := t.logPanes[tab]; in[opened] {
 		log = opened
@@ -31,12 +44,12 @@ func (t *tui) bottomPanesLocked(tab uint64) (terminal, log uint64) {
 		switch {
 		case !in[p.ID]:
 		case p.Title == explorer.TerminalTitle:
-			terminal = p.ID
+			terminals = append(terminals, p.ID)
 		case log == 0 && explorer.IsLogTitle(p.Title):
 			log = p.ID
 		}
 	}
-	return terminal, log
+	return terminals, log
 }
 
 // bottomShownLocked is which of the two a tab shows: explorer's title of
@@ -62,10 +75,14 @@ func (t *tui) withoutHidden(tab uint64, layout proto.TabLayoutResult) proto.TabL
 	if !t.config.IDELayout() {
 		return layout
 	}
-	terminal, log := t.bottomPanesLocked(tab)
+	terminals, log := t.bottomTerminalsLocked(tab)
 	shown := t.bottomShownLocked(tab)
-	if terminal != 0 && shown != explorer.TerminalTitle {
-		layout.Panes = absorb(layout.Panes, terminal)
+	if shown != explorer.TerminalTitle {
+		// One after the other: each gives its room to the next beside it,
+		// and the last to the code above.
+		for _, terminal := range terminals {
+			layout.Panes = absorb(layout.Panes, terminal)
+		}
 	}
 	if log != 0 && shown != explorer.LogTitle {
 		layout.Panes = absorb(layout.Panes, log)
@@ -137,15 +154,75 @@ func absorb(panes []proto.PaneRect, hidden uint64) []proto.PaneRect {
 }
 
 // bottomButtonsLocked is what the status bar's buttons say: the one that
-// opens and hides, and the one that turns it into the other.
-func (t *tui) bottomButtonsLocked() (toggle, turn string) {
+// opens and hides, the one that turns it into the other, and the "+" that
+// opens one more terminal.
+func (t *tui) bottomButtonsLocked() (toggle, turn, add string) {
 	switch t.bottomShownLocked(t.tab) {
 	case explorer.TerminalTitle:
-		return "▾ " + i18n.T(explorer.TerminalTitle), "⇄ " + i18n.T(explorer.LogTitle)
+		return "▾ " + i18n.T(explorer.TerminalTitle), "⇄ " + i18n.T(explorer.LogTitle), "+"
 	case explorer.LogTitle:
-		return "▾ " + i18n.T(explorer.LogTitle), "⇄ " + i18n.T(explorer.TerminalTitle)
+		return "▾ " + i18n.T(explorer.LogTitle), "⇄ " + i18n.T(explorer.TerminalTitle), "+"
 	}
-	return "▴ " + i18n.T(explorer.TerminalTitle), "⇄ " + i18n.T(explorer.LogTitle)
+	return "▴ " + i18n.T(explorer.TerminalTitle), "⇄ " + i18n.T(explorer.LogTitle), "+"
+}
+
+// newTerminal is the "+": one more terminal at the bottom, with the
+// keyboard. With none yet it is the first, as the button beside it would
+// open. It halves the widest of them, so they stay of a width — splitting
+// the last each time left the fourth six columns wide.
+func (t *tui) newTerminal() error {
+	t.mu.Lock()
+	tab := t.tab
+	terminals, _ := t.bottomTerminalsLocked(tab)
+	shown := t.bottomShownLocked(tab)
+	if tab == 0 || t.logToggling {
+		t.mu.Unlock()
+		return nil
+	}
+	if len(terminals) == 0 {
+		t.mu.Unlock()
+		return t.showBottom(explorer.TerminalTitle)
+	}
+	// The new one is laid out beside a terminal on the screen: the bottom
+	// is brought back first if it was hidden or showing the log, so that
+	// the widest is measured where they are drawn.
+	t.chooseBottomLocked(tab, explorer.TerminalTitle)
+	t.logToggling = true
+	t.mu.Unlock()
+	defer func() {
+		t.mu.Lock()
+		t.logToggling = false
+		t.mu.Unlock()
+	}()
+	if shown != explorer.TerminalTitle {
+		if err := t.refresh(); err != nil {
+			return err
+		}
+	}
+	t.mu.Lock()
+	beside, widest := terminals[len(terminals)-1], -1
+	for _, r := range t.rects {
+		if slices.Contains(terminals, r.Pane) && r.Cols > widest {
+			beside, widest = r.Pane, r.Cols
+		}
+	}
+	// Started where the one it halves is now, as VS Code's split is.
+	spec := proto.PaneSpec{Command: t.paneShell(), Title: explorer.TerminalTitle, DirOf: beside}
+	t.mu.Unlock()
+	created, err := t.client.SplitPane(beside, "columns", spec)
+	if err != nil {
+		if t.reportStaleServer(err) {
+			return nil
+		}
+		return err
+	}
+	if err := t.client.RenamePane(created, explorer.TerminalTitle); err != nil {
+		return err
+	}
+	t.mu.Lock()
+	t.focus = created
+	t.mu.Unlock()
+	return t.refresh()
 }
 
 // toggleBottom is the status bar's "▴ terminal": it hides what is at the

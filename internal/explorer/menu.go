@@ -96,6 +96,9 @@ type prompt struct {
 	label string
 	text  string
 	done  func(*Model, string)
+	// inline is set for a name typed in the tree itself, as VS Code has
+	// it, rather than on the bottom line (inline.go).
+	inline inlineEdit
 }
 
 func (m *Model) openMenu(target *Node) {
@@ -213,6 +216,9 @@ func (m *Model) runMenu(action menuAction, target *Node) {
 		}
 		folder := action == actNewFolder
 		m.ask(label, "", func(m *Model, input string) {
+			if strings.TrimSpace(input) == "" {
+				return // an empty name is a change of mind, as esc
+			}
 			name, ok := validName(input)
 			if !ok {
 				m.say(i18n.T("a name, not a path"), true)
@@ -237,6 +243,7 @@ func (m *Model) runMenu(action menuAction, target *Node) {
 			m.reveal(filepath.ToSlash(m.relToRoot(path)))
 			m.say(i18n.T("made ")+name, false)
 		})
+		m.inlineNew(dir, folder)
 	case actOpenExternal:
 		m.fail(openWithSystem(m.tree.Path(target)))
 	case actReveal:
@@ -312,6 +319,7 @@ func (m *Model) runMenu(action menuAction, target *Node) {
 			m.reveal(filepath.ToSlash(m.relToRoot(path)))
 			m.say(i18n.T("renamed to ")+name, false)
 		})
+		m.prompt.inline = inlineEdit{on: true, node: target}
 	case actDelete:
 		m.askDelete(target)
 	case actMove:

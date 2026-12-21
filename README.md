@@ -182,13 +182,20 @@ opens the panel's settings; `?` lists the keys.
   edits the file in the same tab, and saving and quitting the editor comes
   back to the preview with what was saved. Dragging over the preview's text
   copies it, without the line numbers; `y` copies the whole file. `s` stages a file or a folder;
-  the buttons under the tree make a file (`n`) or a folder (`N`) in the folder
-  selected, move what is selected (`M`: pick the folder, then the green
-  button) and delete it (`D`, then type yes) — to the trash, where the machine
-  has one (macOS 14 on, or `gio` on Linux), and for good where it does not,
-  which the question says. Nothing is ever moved over a file already there.
-  `R` renames. `…`, `m` or a right-click is the menu: those, copy the path,
-  open with the system's app, reveal, change folder, a file's history. `/` or `ctrl+p` finds a file by name.
+  the icons at the right of the project's name, as in VS Code's explorer,
+  make a file (`n`) or a folder (`N`) in the folder selected, its name typed
+  in the tree where it will be; refresh (`r`); collapse every folder (`z`);
+  and `…` is the menu (also `m` or a right-click). A pointer resting on an
+  icon says what it does on the bottom line; with icons off they are at the
+  bottom. `F2` or `R` renames, typed over the entry's row. Moving and
+  deleting are in the menu and on their keys, not a click away: `M` picks
+  the folder (then the green button), and a file dragged onto a folder of
+  the tree moves there once enter says so; `D` or `delete` deletes, after
+  yes is typed — to the trash, where the machine has one (macOS 14 on, or
+  `gio` on Linux), and for good where it does not, which the question says.
+  Nothing is ever moved over a file already there. The menu also copies the
+  path, opens with the system's app, reveals, changes folder, and shows a
+  file's history. `/` or `ctrl+p` finds a file by name.
 - **search** — `ctrl+f` searches the files' text, with case, whole word,
   regex, and include/exclude globs; Enter opens the editor on the line.
 - **changes** — staged and unstaged, each with its diff (opened on a folder
@@ -423,6 +430,17 @@ language = "pt-BR"   # or "en", the default
 What tend itself says is translated: names, files, what an agent writes and
 what git or GitHub answer are shown as they are, and the command line
 (`tend --help` and the rest) and most of the server's messages are in English.
+
+## tend desktop
+
+tend in a window of its own, for macOS, Linux and Windows: the session as the
+terminal shows it, beside an editor (VS Code's) with a spelling checker for
+code in Portuguese and English, viewers for images, PDFs, markdown (as
+Typora shows it), CSV and the rest, and an inspector like a browser's —
+console, network, elements — for a site or an app built on Chromium, with a
+Logs tab for any other program. A file chosen in the files panel opens in the
+window, in the middle of the tab where the code pane is. It shows the session already running, and closing it leaves it
+running. [docs/DESKTOP.md](docs/DESKTOP.md) says how to install and build it.
 
 ## settings
 

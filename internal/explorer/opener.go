@@ -95,6 +95,10 @@ func (o *SessionOpener) Open(path string, line int) error {
 	if o.Socket == "" || o.Pane == "" {
 		return errors.New(i18n.T("nowhere to open files: not running in a tend pane"))
 	}
+	if o.toDesktop(path, line, true, false) {
+		o.codeUnderDesktop(path, line, filepath.Dir(path))
+		return nil
+	}
 	if o.CodeOn() {
 		return o.chooseCode(path, line, filepath.Dir(path), true)
 	}
@@ -199,6 +203,10 @@ func (o *SessionOpener) Siblings() ([]Sibling, error) {
 func (o *SessionOpener) Preview(path string, line int, dir string) error {
 	if o.Socket == "" || o.Pane == "" {
 		return errors.New(i18n.T("nowhere to preview: not running in a tend pane"))
+	}
+	if o.toDesktop(path, line, false, false) {
+		o.codeUnderDesktop(path, line, dir)
+		return nil
 	}
 	if o.CodeOn() {
 		return o.chooseCode(path, line, dir, false)

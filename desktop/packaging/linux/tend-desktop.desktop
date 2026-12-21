@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=tend
+GenericName=Terminal for coding agents
+Comment=tend, in a window of its own: the session, an editor and an inspector
+Exec=@EXEC@
+Icon=tend-desktop
+Terminal=false
+Categories=Development;IDE;TerminalEmulator;
+StartupWMClass=tend-desktop

@@ -483,6 +483,18 @@ between agents is made there, so a secret never crosses the connection.
 The `mcp.*` requests are answered beside the connection's request loop: a
 test can take twenty seconds, and keystrokes come down the same loop.
 
+### tend desktop
+
+The window (`desktop/`, a module of its own) is another client, not a second
+implementation of one: it runs `tend desktop-bridge`, which starts the
+ordinary client on a pty and carries its bytes in frames, with file reads and
+writes and commands for the window's Logs beside them. On Windows the bridge
+runs inside WSL. What the files panel chooses reaches the window through the
+desktop socket, found from the panel's own automation socket. The window's
+own parts — editor, viewers, inspector — never touch the session: they read
+files through the bridge and speak the DevTools protocol to a browser.
+docs/DESKTOP.md has the detail.
+
 ## Scope
 
 tend began as a lean core — server, ptys, panes, detection, a basic TUI — with
