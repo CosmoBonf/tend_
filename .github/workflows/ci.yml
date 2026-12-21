@@ -38,7 +38,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        # The Intel Mac: GitHub's arm64 Macs (macos-latest) went short of
+        # capacity in December 2026 — "not acquired by a runner even after
+        # multiple attempts", fifteen minutes and cancelled, every push —
+        # and building and vetting do not need the one the owner has.
+        os: [macos-15-intel, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     defaults:

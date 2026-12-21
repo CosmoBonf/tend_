@@ -18,7 +18,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-latest, target: mac }
+          # Intel: the arm64 Macs were short of capacity and never picked
+          # the job up (v0.16.0). The app is built for both either way.
+          - { os: macos-15-intel, target: mac }
           # 22.04 so the program runs on a glibc as old as Debian 12's.
           - { os: ubuntu-22.04, target: linux }
           - { os: ubuntu-22.04-arm, target: linux }
