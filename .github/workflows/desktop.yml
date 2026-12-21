@@ -47,7 +47,10 @@ jobs:
           name: desktop-${{ matrix.os }}
           path: dist/desktop/*
   release:
-    if: startsWith(github.ref, 'refs/tags/')
+    # What was built is attached even when a system was not: on v0.16.0
+    # the Mac job waited fifteen minutes for a runner and was cancelled,
+    # and the three that were built were never attached.
+    if: always() && startsWith(github.ref, 'refs/tags/')
     needs: build
     runs-on: ubuntu-latest
     steps:
