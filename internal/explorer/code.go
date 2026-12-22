@@ -170,8 +170,13 @@ func (o *SessionOpener) ShowChanged(path string, line int, dir string) (bool, er
 		return false, nil
 	}
 	// tend desktop's window shows what the agent changed in a tab of its
-	// editor, behind the one being read.
+	// editor, behind the one being read — in the middle of the tab, so the
+	// code pane is made its place if there is none. Without it the editor
+	// went to a column of its own on the right, where the agent belongs:
+	// the owner found the places swapped whenever an agent changed a file
+	// with no file chosen before, or after the editor had been closed.
 	if o.toDesktop(path, line, false, true) {
+		o.codeUnderDesktop(path, line, dir, false)
 		return true, nil
 	}
 	code := codePaneOf(panes)

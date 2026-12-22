@@ -96,7 +96,7 @@ func (o *SessionOpener) Open(path string, line int) error {
 		return errors.New(i18n.T("nowhere to open files: not running in a tend pane"))
 	}
 	if o.toDesktop(path, line, true, false) {
-		o.codeUnderDesktop(path, line, filepath.Dir(path))
+		o.codeUnderDesktop(path, line, filepath.Dir(path), true)
 		return nil
 	}
 	if o.CodeOn() {
@@ -205,7 +205,7 @@ func (o *SessionOpener) Preview(path string, line int, dir string) error {
 		return errors.New(i18n.T("nowhere to preview: not running in a tend pane"))
 	}
 	if o.toDesktop(path, line, false, false) {
-		o.codeUnderDesktop(path, line, dir)
+		o.codeUnderDesktop(path, line, dir, true)
 		return nil
 	}
 	if o.CodeOn() {

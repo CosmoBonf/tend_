@@ -815,3 +815,29 @@ func TestUnderTheWindowTheCodePaneIsAnEmptyPlace(t *testing.T) {
 		return strings.Contains(s, "code · brandnew.md") && !strings.Contains(s, "# new")
 	})
 }
+
+// TestUnderTheWindowAnAgentsChangeOpensInTheMiddle: with tend desktop's
+// window showing the session and no file chosen yet, an agent at work
+// changes one. The window opens it, and the code pane is made its place
+// between the files and the agent. If it regresses, the window's editor
+// goes to a column on the right, where the agent belongs — the owner found
+// the places swapped.
+func TestUnderTheWindowAnAgentsChangeOpensInTheMiddle(t *testing.T) {
+	project := gitProject(t)
+	a, tend := realIDE(t, "agentmid", "")
+	a.waitForScreen(t, "the files over the spaces", panelAside)
+	a.sendUntil(t, "cd "+project+" && echo in-project\n", "the shell in the project", func(s string) bool { return strings.Contains(s, "│in-project") })
+	a.waitForScreen(t, "the project's files", func(s string) bool { return strings.Contains(s, "  kept.txt") })
+	fakeWindow(t, os.Getenv("TEND_RUNTIME_DIR"), "agentmid")
+
+	tend("api", "-s", "agentmid", "pane.report_agent", `{"pane_id":"p_1","source":"test","agent":"claude","state":"working"}`)
+	if err := os.WriteFile(filepath.Join(project, "kept.txt"), []byte("one\nthe agent wrote this\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a.waitForScreen(t, "the change's place between the files and the agent", func(s string) bool {
+		return columnIn(s, "┌ 3 code") > 30 && columnIn(s, "┌ 1 claude") > columnIn(s, "┌ 3 code")+20
+	})
+	if s := a.text(); strings.Contains(s, "the agent wrote this") {
+		t.Fatalf("the place drew the file the window shows:\n%s", s)
+	}
+}
