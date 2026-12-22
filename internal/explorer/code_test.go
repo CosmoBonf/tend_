@@ -189,3 +189,34 @@ func TestTabsThatDoNotFit(t *testing.T) {
 		t.Errorf("the mark at the right went to %d, want %d", p.page, len(zones))
 	}
 }
+
+// TestTheCodePaneUnderTheWindowDrawsNothing: under tend desktop the code
+// pane is only the place the window's editor is laid over. If it draws the
+// file, the file is shown twice — the owner saw tend's viewer blink under
+// the window's editor each time it moved — and once the window has gone, a
+// file chosen must be drawn again.
+func TestTheCodePaneUnderTheWindowDrawsNothing(t *testing.T) {
+	p, dir, _ := codePane(t, 80, "a.txt", "b.txt")
+	if !strings.Contains(previewText(p, 80, 20), "text of a.txt") {
+		t.Fatal("the code pane must show its file to begin with")
+	}
+	tell(t, p, PlaceSequence())
+	if text := previewText(p, 80, 20); strings.TrimSpace(text) != "" {
+		t.Errorf("a place must draw nothing, drew:\n%s", text)
+	}
+	before := p.top
+	p.Key(Key{Name: "pgdown"})
+	if p.top != before || p.Quit() {
+		t.Error("keys must do nothing to a place")
+	}
+	tell(t, p, RetargetSequence(filepath.Join(dir, "b.txt"), 0))
+	if !strings.Contains(previewText(p, 80, 20), "text of b.txt") {
+		t.Error("told to show a file, the place is the code pane again")
+	}
+
+	q, _, _ := codePane(t, 80, "c.txt")
+	q.AsPlace()
+	if text := previewText(q, 80, 20); strings.TrimSpace(text) != "" {
+		t.Errorf("one made a place must draw nothing from the start, drew:\n%s", text)
+	}
+}

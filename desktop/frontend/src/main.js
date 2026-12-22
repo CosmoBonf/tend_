@@ -44,8 +44,19 @@ function drawConnection() {
   $('#st-conn').className = 'dot ' + (lastState === 'connected' ? 'ok' : 'bad')
   $('#st-session').textContent = lastState === 'connected' ? `${t('session')} ${term.session || 'default'} · ${t('connected')}` : t('disconnected')
 }
+// codeWaiting is who waits for tend to say where its code pane is.
+let codeWaiting = []
+// codeSoon waits, a moment at most, for the code pane: a file chosen in the
+// panel reaches the window before the panel has made the pane, and the
+// editor shown at once went to a column of its own, then jumped to the
+// middle — a blink, the owner saw. With no code pane coming, the classic
+// layout, it is shown when the moment is over.
+function codeSoon(ms) {
+  if (term.code) return Promise.resolve()
+  return new Promise((done) => { codeWaiting.push(done); setTimeout(done, ms) })
+}
 const term = new Term($('#term'), {
-  onCode: () => placeEditor(),
+  onCode: () => { if (term.code) codeWaiting.splice(0).forEach((done) => done()); placeEditor() },
   onBottom: (open) => $('#btn-terminal').classList.toggle('on', open),
   onLayout: () => positionEditor(),
   onTitle: (title) => { $('#title-text').textContent = title },
@@ -186,6 +197,7 @@ on('bridge', async (raw) => {
   const ev = JSON.parse(raw)
   if (ev.type !== 'open') return
   const ed = await getEditor()
+  if (editorPane.hidden) await codeSoon(500)
   showEditor(true)
   // What the agent changed opens behind the file being read; what the
   // person chose comes to the front.

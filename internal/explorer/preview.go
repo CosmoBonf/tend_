@@ -94,6 +94,11 @@ type Preview struct {
 	pages   []page
 	page    int
 	emptied func()
+	// place is the code pane under tend desktop's window: the place its
+	// editor is laid over, drawn empty. Drawing the file there too was a
+	// second editor of it, seen whenever the window's moved — the owner saw
+	// it blink — and left behind when the window's was closed.
+	place bool
 
 	// sel is a selection made with the mouse, and drawn the grid it is
 	// read from. The preview takes the mouse for the wheel, so tend hands
@@ -126,6 +131,10 @@ func (p *Preview) AsCode(name func(path string, editing bool)) {
 	p.pages = []page{{path: p.path, mark: p.mark, top: -1}}
 	p.load(p.path, p.mark)
 }
+
+// AsPlace makes the code pane the place tend desktop's editor is laid over,
+// drawn empty, until it is told to show a file again (PlaceSequence).
+func (p *Preview) AsPlace() { p.place = true }
 
 // Edit opens the editor on the file as soon as the preview runs, as o does.
 func (p *Preview) Edit() { p.editing = p.editor != nil && canEditInPlace }
@@ -234,6 +243,9 @@ func (p *Preview) scroll(delta int) {
 
 // Key handles a key.
 func (p *Preview) Key(k Key) {
+	if p.place {
+		return // the window's editor has the keyboard; nothing here is shown
+	}
 	p.message, p.copied = "", false
 	p.sel = previewSel{}
 	if p.name != nil {
@@ -311,6 +323,9 @@ func (p *Preview) Key(k Key) {
 
 // Mouse scrolls with the wheel.
 func (p *Preview) Mouse(ev Mouse) {
+	if p.place {
+		return
+	}
 	switch {
 	case ev.Wheel != 0:
 		p.sel = previewSel{}
@@ -429,6 +444,9 @@ func (p *Preview) Tick() {
 func (p *Preview) Draw(g *vt.Grid) {
 	p.cols, p.rows = g.Cols(), g.Rows()
 	g.Clear(styleNormal)
+	if p.place {
+		return
+	}
 	if p.cols < 4 || p.rows < 3 {
 		return
 	}

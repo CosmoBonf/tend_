@@ -252,6 +252,16 @@ const FurnitureShare = 0.3
 // openCode makes the code pane: on the left of the agent's, with the
 // terminal and the log, if they were open under the agent, moved under it.
 func (o *SessionOpener) openCode(panes []tabPane, path string, line int, dir string, edit bool) (string, error) {
+	return o.openCodeAs(panes, path, line, dir, edit, false)
+}
+
+// openCodeAs is openCode, the pane made a place for tend desktop's editor
+// when place is set (Preview.AsPlace).
+func (o *SessionOpener) openCodeAs(panes []tabPane, path string, line int, dir string, edit, place bool) (string, error) {
+	view := `exec "${TEND_BIN_PATH:-tend}" view -code -edit="$3" -line "$2" "$1"`
+	if place {
+		view = `exec "${TEND_BIN_PATH:-tend}" view -code -place -line "$2" "$1"`
+	}
 	main := mainPane(panes)
 	beside := main
 	if main == "" {
@@ -260,8 +270,7 @@ func (o *SessionOpener) openCode(panes []tabPane, path string, line int, dir str
 	}
 	created, err := o.call("pane.split", map[string]any{
 		"pane_id": beside, "direction": "right", "dir": dir, "close_on_exit": true,
-		"command": []string{"/bin/sh", "-c",
-			`exec "${TEND_BIN_PATH:-tend}" view -code -edit="$3" -line "$2" "$1"`,
+		"command": []string{"/bin/sh", "-c", view,
 			"tend-view", path, strconv.Itoa(line), strconv.FormatBool(edit)},
 	})
 	if err != nil {

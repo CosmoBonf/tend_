@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"net"
+	"strings"
 	"time"
 
 	"github.com/auth-com-br/tend/internal/transport"
@@ -52,7 +53,27 @@ func (o *SessionOpener) toDesktop(path string, line int, edit, changed bool) boo
 // save an old copy over it. Nothing comes of a failure here: the window has
 // the file either way.
 func (o *SessionOpener) codeUnderDesktop(path string, line int, dir string) {
-	if o.CodeOn() {
-		_ = o.chooseCode(path, line, dir, false)
+	if !o.CodeOn() {
+		return
+	}
+	panes, err := o.tabPanes()
+	if err != nil {
+		return
+	}
+	code := codePaneOf(panes)
+	switch {
+	case code.id == "":
+		// Made a place from the start (view -place), so the file is never
+		// drawn under the window's editor, not even for a frame.
+		if _, err := o.openCodeAs(panes, path, line, dir, false, true); err == nil {
+			o.codeShown = true
+		}
+	case strings.HasPrefix(code.title, CodeEditing):
+		// A file being edited in a terminal editor there is left alone.
+	default:
+		// One that was showing a file stops drawing it, and is named after
+		// the file the window shows, for the tab's border.
+		_, _ = o.call("pane.send_text", map[string]any{"pane_id": code.id, "text": PlaceSequence()})
+		_, _ = o.call("pane.rename", map[string]any{"pane_id": code.id, "label": CodeName(path, false)})
 	}
 }

@@ -3,7 +3,9 @@
 package main
 
 import (
+	"bufio"
 	"io"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,6 +16,7 @@ import (
 	"github.com/auth-com-br/tend/internal/config"
 	"github.com/auth-com-br/tend/internal/proto"
 	"github.com/auth-com-br/tend/internal/pty"
+	"github.com/auth-com-br/tend/internal/transport"
 	"github.com/auth-com-br/tend/internal/vt"
 )
 
@@ -753,4 +756,62 @@ func lineIn(s, want string) int {
 		}
 	}
 	return -1
+}
+
+// fakeWindow answers for tend desktop's window on a session's desktop
+// socket, taking every file it is handed.
+func fakeWindow(t *testing.T, runtimeDir, session string) {
+	t.Helper()
+	sock := transport.DesktopSocketFor(filepath.Join(runtimeDir, "api", session+".sock"))
+	if err := os.MkdirAll(filepath.Dir(sock), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	l, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { l.Close() })
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer c.Close()
+				_, _ = bufio.NewReader(c).ReadString('\n')
+				_, _ = c.Write([]byte("{\"ok\":true}\n"))
+			}()
+		}
+	}()
+}
+
+// TestUnderTheWindowTheCodePaneIsAnEmptyPlace: with tend desktop's window
+// showing the session, a file chosen opens in the window's editor, and the
+// code pane between the files and the agent is only its place — named after
+// the file, drawing nothing. If it regresses, tend's viewer draws the file
+// under the window's editor and blinks through it whenever the editor
+// moves: two editors of one file.
+func TestUnderTheWindowTheCodePaneIsAnEmptyPlace(t *testing.T) {
+	project := gitProject(t)
+	a, tend := realIDE(t, "place", "")
+	a.waitForScreen(t, "the files over the spaces", panelAside)
+	a.sendUntil(t, "cd "+project+" && echo in-project\n", "the shell in the project", func(s string) bool { return strings.Contains(s, "│in-project") })
+	a.waitForScreen(t, "the project's files", func(s string) bool { return strings.Contains(s, "  kept.txt") })
+	tend("api", "-s", "place", "pane.report_agent", `{"pane_id":"p_1","source":"test","agent":"claude","state":"idle"}`)
+	fakeWindow(t, os.Getenv("TEND_RUNTIME_DIR"), "place")
+
+	a.clickAt(t, 8, a.lineContaining(t, "  kept.txt"))
+	a.waitForScreen(t, "an empty place between the files and the agent", func(s string) bool {
+		return columnIn(s, "code · kept.txt") > 30 && columnIn(s, "┌ 1 claude") > columnIn(s, "code · kept.txt")+20
+	})
+	// Long enough for a viewer to have drawn the file, were one drawing it.
+	time.Sleep(500 * time.Millisecond)
+	if s := a.text(); strings.Contains(s, "1 one") || strings.Contains(s, "q close") {
+		t.Fatalf("the place drew the file:\n%s", s)
+	}
+	a.clickAt(t, 8, a.lineContaining(t, "  brandnew.md"))
+	a.waitForScreen(t, "the place named after the next file", func(s string) bool {
+		return strings.Contains(s, "code · brandnew.md") && !strings.Contains(s, "# new")
+	})
 }

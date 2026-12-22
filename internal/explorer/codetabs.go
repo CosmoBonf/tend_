@@ -37,6 +37,10 @@ const maxPages = 12
 // CloseSequence is what to type into the code pane to close the tab shown.
 func CloseSequence() string { return "\x1b]tend-close;0;\x07" }
 
+// PlaceSequence tells the code pane it is the place tend desktop's editor
+// is laid over, to draw nothing (Preview.AsPlace).
+func PlaceSequence() string { return "\x1b]tend-place;0;\x07" }
+
 // showSequence shows the code pane a file the agent changed: in front, or
 // with back only as a tab, leaving what is being read where it is.
 func showSequence(path string, line int, back bool) string {
@@ -49,6 +53,14 @@ func showSequence(path string, line int, back bool) string {
 
 // retarget carries out what the pane was told by the panel or the client.
 func (p *Preview) retarget(r Retarget) {
+	// Under the window it is a place and shows nothing; told to show a
+	// file — the window gone, and the panel opening as it does without
+	// one — it is the code pane again.
+	if r.Verb == "place" {
+		p.place = true
+		return
+	}
+	p.place = false
 	if p.name == nil {
 		if r.Verb == "view" || r.Verb == "edit" {
 			p.load(r.Path, r.Line)

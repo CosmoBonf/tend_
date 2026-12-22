@@ -61,7 +61,15 @@ tend desktop (Wails: Go + the system's web view)
   `cmd/tend/tui_desktop.go`), only under the window; `hidden` while a menu
   or dialog of tend's is over the panes, empty when there is no code pane,
   and the editor goes back to a column of its own. A file the window takes
-  is also shown in the code pane, read-only, so the middle is there.
+  makes the code pane, so the middle is there — as a place only: `tend view
+  -place`, or the private `tend-place` sequence to one already open, draws
+  nothing and is named after the file. It drew the file at first, and the
+  owner saw tend's viewer blink through the editor whenever it moved: two
+  editors of one file. The window waits a moment for the pane before it
+  shows the editor, which otherwise came up in a column and jumped to the
+  middle. The editor closing its last file, or put away, sends
+  `7717 ; cmd ; close-code`: the client moves the terminal and the log back
+  under the agent and closes the code pane.
 - **The title bar's buttons** each open their part and close it on the next
   click. Terminal and "+" are tend's: the window sends
   `ESC ] 7717 ; cmd ; terminal ST` (or `new-terminal`) on the client's input,
