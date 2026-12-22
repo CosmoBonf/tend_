@@ -3,6 +3,17 @@
 What changed in each release of tend, newest first. The same text is each
 release's notes on GitHub and what "what's new" shows inside tend.
 
+## v0.16.2 — 2026-12-21
+
+tend desktop has one editor of a file, in the middle of the tab.
+
+#### Fixed
+- **One editor of a file, not two.** Under the window, the code pane in the middle of the tab — the place the window's editor is laid over — drew the file too, in tend's own viewer. It blinked through the window's editor whenever the editor moved, and stayed open after the editor had closed the file. The pane draws nothing under the window now, and it closes with the window's editor, the terminal going back under the agent.
+- **An agent's change opens in the middle.** A file an agent changed, with none chosen before or after the editor was closed, opened in a column on the right, where the agent belongs. It opens in the middle, as a file chosen in the panel does.
+- **The editor does not jump.** The first file opened came up in a column of its own and then moved to the middle; the window waits a moment for its place now.
+
+After updating, `tend handoff` puts the session on the new server, keeping its programs; then open tend desktop again.
+
 ## v0.16.1 — 2026-12-21
 
 A still session spends almost nothing, and opening a file keeps the middle of the tab for the code.
