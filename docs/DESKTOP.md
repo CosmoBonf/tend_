@@ -95,6 +95,17 @@ tend desktop (Wails: Go + the system's web view)
   A file someone chooses in a panel is the terminal's and opens there: when
   both took it, the owner had two editors of one file, and closing one left
   the other.
+- **The side bar** has the spaces, the ssh connections and the files. The
+  spaces list leaves the `ssh` group out, as tend's does: those are reached
+  from the SSH list, which is tend's own (`ssh.toml`, read through the
+  bridge's `ssh` request — without the passwords, which the page never
+  holds; the pane's ssh asks tend for one, as in the terminal). A click picks
+  a connection and a second connects, in a space of its own in the `ssh`
+  group. The files are the folder the space's agent works in — a space's own
+  folder is where it was made, and may be gone — and, for an ssh space, the
+  other machine's, read and copied as tend's remote files panel does
+  (`explorer.SSH`). A copy outlasts the page's wait for an answer, so the
+  bridge answers with its number and says how it goes in `transfer` events.
 - **Saving** sends the modification time the file was read at; a file changed
   on disk since — by an agent — is not written over, and the window asks.
   Times travel as strings: JavaScript holds 53 bits, and a time in

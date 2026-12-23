@@ -10,7 +10,7 @@ export function reportErrors() {
   console.error = (...a) => { App.Log('console.error: ' + a.map(String).join(' ')); err(...a) }
 }
 
-export async function selfTest({ session, terms, newTerminal, newSpace, getEditor, getInspector, showInspector, dir }) {
+export async function selfTest({ session, terms, newTerminal, newSpace, toggleView, sshList, getEditor, getInspector, showInspector, dir }) {
   const log = (s) => App.Log('selftest: ' + s)
   const wait = (ms) => new Promise(r => setTimeout(r, ms))
   const until = async (ok, ms = 8000) => { for (let i = 0; i < ms / 100 && !ok(); i++) await wait(100); return ok() }
@@ -52,6 +52,36 @@ export async function selfTest({ session, terms, newTerminal, newSpace, getEdito
   await wait(500)
   log(`divider: width ${w0}→${pane.offsetWidth} cols ${cols0}→${agent?.term.cols}`)
   await (await import('./session.js')).call('pane.close', { pane: bottom.pane }).catch(() => {})
+
+  // The SSH list: tend's saved connections, a second click connects, the
+  // connection's space is in the ssh group and not in the spaces list.
+  toggleView('ssh')
+  const sshRows = () => [...document.querySelectorAll('#ssh .ssh-row')]
+  await until(() => sshRows().length)
+  const homeSpace = session.workspace
+  const spacesBefore = session.spaces().length
+  const row = sshRows()[0]
+  if (row) {
+    row.click(); row.click()
+    await until(() => session.spaces().length > spacesBefore)
+    const ws = session.spaces().find(w => w.group === 'ssh')
+    await until(() => document.querySelector('#ssh .ssh-row.selected'))
+    const inSpaces = [...document.querySelectorAll('#spaces .space-name')].some(e => e.textContent === ws?.name)
+    log(`ssh: rows=${sshRows().length} connections=${sshList().connections.length} opened=${!!ws} space=${ws?.name} shown=${session.workspace === ws?.id} rowSelected=${!!document.querySelector('#ssh .ssh-row.selected')} inSpacesList=${inSpaces} sidebarSpacesHidden=${document.getElementById('spaces-view').hidden} remoteFiles=${!document.getElementById('rfiles').hidden} localFilesHidden=${document.getElementById('files').hidden} sub="${document.getElementById('files-sub').textContent.slice(0, 60)}" target="${document.querySelector('#ssh .ssh-row')?.textContent}"`)
+    if (ws) await (await import('./session.js')).call('workspace.close', { workspace: ws.id }).catch(() => {})
+  } else log(`ssh: rows=0 connections=${sshList().connections.length}`)
+  toggleView('spaces')
+  session.show(homeSpace); await wait(300)
+  // The divider between the spaces and the files moves.
+  {
+    const bar = document.getElementById('split-files'), top = document.getElementById('spaces-view')
+    const h0 = top.offsetHeight, r = bar.getBoundingClientRect(), y = r.top + 2
+    bar.dispatchEvent(new PointerEvent('pointerdown', { clientX: r.left + 20, clientY: y, pointerId: 2, bubbles: true }))
+    bar.dispatchEvent(new PointerEvent('pointermove', { clientX: r.left + 20, clientY: y + 80, pointerId: 2, bubbles: true }))
+    bar.dispatchEvent(new PointerEvent('pointerup', { clientX: r.left + 20, clientY: y + 80, pointerId: 2, bubbles: true }))
+    await wait(200)
+    log(`files divider: spaces ${h0}→${top.offsetHeight} files=${document.getElementById('files-view').offsetHeight} title="${document.getElementById('files-title').textContent}"`)
+  }
 
   const ed = await getEditor()
   for (const f of ['code.go', 'notes.md', 'table.csv', 'query.sql', 'image.png', 'doc.pdf', 'page.html', 'blob.bin']) {

@@ -6,6 +6,8 @@ export const icons = {
   editor: s('<path d="M4 1.5h5.5L13 5v9.5H4z"/><path d="M9.5 1.5V5H13M6 8h5M6 10.5h5"/>'),
   inspector: s('<path d="M2 3.5h12M2 8h5M2 12.5h5"/><circle cx="11" cy="10" r="2.8"/><path d="M13 12l1.8 1.8"/>'),
   save: s('<path d="M2.5 2.5h9l2 2v9h-11z"/><path d="M5 2.5v3.5h5V2.5M5 13.5v-4h6v4"/>'),
+  download: s('<path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10"/>'),
+  upload: s('<path d="M8 10.5v-8M4.5 6 8 2.5 11.5 6M3 13.5h10"/>'),
   refresh: s('<path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5V5h-2.5"/>'),
   clear: s('<circle cx="8" cy="8" r="5.5"/><path d="M4.2 11.8l7.6-7.6"/>'),
   play: s('<path d="M5 3l8 5-8 5z"/>'),

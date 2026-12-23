@@ -250,6 +250,19 @@ func (a *App) OpenFileDialog() (string, error) {
 
 // ChooseFolder asks for the folder a new space works in, as the bridge
 // reads it.
+// ChooseFiles asks for files to send to another machine.
+func (a *App) ChooseFiles() ([]string, error) {
+	paths, err := wruntime.OpenMultipleFilesDialog(a.ctx, wruntime.OpenDialogOptions{Title: a.say("Files to send", "Arquivos para enviar")})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, 0, len(paths))
+	for _, p := range paths {
+		out = append(out, toBridgePath(p))
+	}
+	return out, nil
+}
+
 func (a *App) ChooseFolder() (string, error) {
 	path, err := wruntime.OpenDirectoryDialog(a.ctx, wruntime.OpenDialogOptions{Title: a.say("Folder of the new space", "Pasta do novo espaço"), CanCreateDirectories: true})
 	if err != nil || path == "" {

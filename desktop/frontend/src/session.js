@@ -26,6 +26,21 @@ export function roleOf(pane) {
   return 'main'
 }
 
+// normalize gives every list in the snapshot a value. Go sends an empty
+// slice as null, and a space with no tab here — an ssh space, whose panes
+// are on the other machine — came as "tabs": null: the first loop over it
+// threw, and the window drew nothing of the session at all.
+function normalize(snap) {
+  snap ||= {}
+  snap.workspaces ||= []
+  snap.panes ||= []
+  for (const ws of snap.workspaces) {
+    ws.tabs ||= []
+    for (const tab of ws.tabs) tab.panes ||= []
+  }
+  return snap
+}
+
 export const baseName = (p) => (p || '').replace(/\/+$/, '').split('/').pop() || p
 
 export class Session {
@@ -47,11 +62,21 @@ export class Session {
   emit(why) { for (const fn of this.listeners) fn(why) }
 
   // refresh reads the snapshot again, once for a burst of events.
+  //
+  // Two reads can be in flight — one asked for while another was on its
+  // way — and their answers may come back in either order. An older answer
+  // arriving last put the session back as it was: a connection just opened
+  // read as not open until something else happened, which in a quiet
+  // session was never.
   refresh() {
     this.pending ??= new Promise((done) => setTimeout(async () => {
       this.pending = null
+      const seq = this.asked = (this.asked || 0) + 1
       try {
-        this.snap = await call('session.snapshot')
+        const snap = normalize(await call('session.snapshot'))
+        if (seq < (this.applied || 0)) { done(); return }
+        this.applied = seq
+        this.snap = snap
         this.settle()
         this.emit('snapshot')
       } catch { /* the bridge says when the session is gone */ }
@@ -143,11 +168,16 @@ export class Session {
   }
 
   // dirOf is the folder a space is about: its own, or where its work is.
+  // The agent's folder comes first, as tend's files panel follows the pane
+  // beside it: a space's own folder is where it was made, and the owner's
+  // spaces were made in a folder since gone, with their agents at work in
+  // projects elsewhere — the tree showed an empty folder that was not the
+  // project.
   dirOf(ws = this.space()) {
     if (!ws) return ''
-    if (ws.dir) return ws.dir
-    const { main } = this.panesOf(this.tab(ws))
-    return main[0]?.dir || ''
+    const { main, terminal } = this.panesOf(this.tab(ws))
+    const agent = main.find(p => p.agent)
+    return agent?.dir || main[0]?.dir || ws.dir || terminal[0]?.dir || ''
   }
 
   nameOf(ws) { return ws.name || baseName(ws.dir) || `space ${ws.id}` }

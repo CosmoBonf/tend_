@@ -18,9 +18,12 @@ export class Files {
     this.lists = new Map() // folder → its entries, as last read
   }
 
-  async show(root) {
-    if (root === this.root && this.host.childElementCount) return
+  // show draws the tree of a folder; with none, why says what is there
+  // instead.
+  async show(root, why = '') {
+    if (root === this.root && why === this.why && this.host.childElementCount) return
     this.root = root
+    this.why = why
     this.lists.clear()
     await this.draw()
   }
@@ -59,7 +62,7 @@ export class Files {
     const scroll = this.host.scrollTop
     const rows = []
     if (!this.root) {
-      this.host.replaceChildren(el('div', { class: 'files-empty' }, t('No folder for this space')))
+      this.host.replaceChildren(el('div', { class: 'files-empty' }, this.why || t('No folder for this space')))
       return
     }
     const walk = async (dir, depth) => {

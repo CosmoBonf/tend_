@@ -74,7 +74,17 @@ body.mac #titlebar { padding-left: 84px; }
 #sidebar { flex: 0 0 260px; min-width: 160px; display: flex; flex-direction: column; background: var(--panel); min-height: 0; }
 #workbench.no-sidebar #sidebar, #workbench.no-sidebar #split-side { display: none; }
 .side-view { display: flex; flex-direction: column; min-height: 0; }
-#spaces-view { flex: 0 1 auto; max-height: 45%; border-bottom: 1px solid var(--border); }
+/* The list on top (spaces or ssh) and the files share the side bar, at the
+   height the divider between them was left at. */
+#spaces-view, #ssh-view { flex: 0 0 240px; min-height: 60px; }
+#sidebar.top-only #spaces-view, #sidebar.top-only #ssh-view { flex: 1 1 auto; }
+#sidebar.top-only #split-files, #sidebar.files-only #split-files { display: none; }
+#spaces-view[hidden], #ssh-view[hidden], #files-view[hidden] { display: none; }
+#files-view { min-height: 60px; }
+.files-sub { padding: 0 12px 4px; font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.space-project { margin-left: auto; padding-left: 8px; font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.space-project + .space-branch { margin-left: 6px; }
+.ssh-row.picked { outline: 1px solid var(--accent); outline-offset: -1px; }
 #files-view { flex: 1 1 auto; }
 .side-head { flex: none; height: 30px; display: flex; align-items: center; gap: 4px; padding: 0 6px 0 12px; font-size: 11px; font-weight: 600; letter-spacing: .6px; color: var(--text-2); }
 .side-head .grow { flex: 1; }
@@ -109,6 +119,11 @@ body.mac #titlebar { padding-left: 84px; }
 .file-row .file-icon { display: grid; place-items: center; color: var(--muted); }
 .file-row.dir .file-icon { color: #c9a26b; }
 .file-row .file-icon svg { width: 14px; height: 14px; }
+.file-row .file-name { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.file-row .row-tool { visibility: hidden; flex: none; width: 20px; height: 18px; }
+.file-row:hover .row-tool, .file-row.selected .row-tool { visibility: visible; }
+.files-sub.busy { color: var(--accent); }
+.files-sub.bad { color: var(--red, #e5534b); white-space: normal; }
 .file-name { overflow: hidden; text-overflow: ellipsis; }
 
 #center { flex: 1 1 auto; min-width: 280px; display: flex; flex-direction: column; min-height: 0; }

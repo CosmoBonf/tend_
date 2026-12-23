@@ -13,12 +13,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/auth-com-br/tend/internal/proto"
+	"github.com/auth-com-br/tend/internal/sshconn"
 	"github.com/auth-com-br/tend/internal/transport"
 	"github.com/auth-com-br/tend/internal/vt"
 )
@@ -393,4 +395,137 @@ func TestTheDesktopBridgeRunsACommandForTheLogs(t *testing.T) {
 		}
 		return out && errs && exit
 	})
+}
+
+// TestTheWindowListsTheSavedSSHConnectionsWithoutTheirPasswords: the
+// window's SSH list is the one kept in the terminal, so a connection saved
+// there can be opened from the window, and the password saved with it never
+// reaches the page, where the inspector would show it.
+func TestTheWindowListsTheSavedSSHConnectionsWithoutTheirPasswords(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "ssh.toml")
+	store := sshconn.Store{GroupNames: []string{"work"}}
+	saved := store.Put(sshconn.Connection{Name: "box", Group: "work", Host: "10.0.0.9", User: "me", Password: "s3cret-pass"})
+	if err := sshconn.Save(path, store); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(sshconn.PathEnv, path)
+	p := startDesktopBridge(t, "dsk5")
+
+	raw := p.askRaw(t, map[string]any{"method": "ssh"})
+	if strings.Contains(string(raw), "s3cret-pass") {
+		t.Fatalf("the password reached the window: %s", raw)
+	}
+	var list struct {
+		Connections []desktopSSH `json:"connections"`
+		Groups      []string     `json:"groups"`
+	}
+	if err := json.Unmarshal(raw, &list); err != nil {
+		t.Fatal(err)
+	}
+	want := desktopSSH{ID: saved.ID, Name: "box", Group: "work", Target: "me@10.0.0.9", Password: true}
+	if len(list.Connections) != 1 || list.Connections[0] != want || len(list.Groups) != 1 || list.Groups[0] != "work" {
+		t.Fatalf("the list = %s, want %+v in group work", raw, want)
+	}
+
+	var cmd struct {
+		Name    string   `json:"name"`
+		Command []string `json:"command"`
+	}
+	if err := json.Unmarshal(p.askRaw(t, map[string]any{"method": "ssh-command", "id": saved.ID}), &cmd); err != nil {
+		t.Fatal(err)
+	}
+	if cmd.Name != "box" || !slices.Equal(cmd.Command, saved.PaneCommand()) {
+		t.Fatalf("the command = %v, want %v", cmd.Command, saved.PaneCommand())
+	}
+	if strings.Contains(strings.Join(cmd.Command, " "), "s3cret-pass") {
+		t.Fatalf("the password is in the pane's command: %v", cmd.Command)
+	}
+}
+
+// TestTheWindowSendsAndFetchesFilesOverSSH: the window browses the other
+// machine of a saved connection and copies files both ways, as tend's
+// remote files panel does. If it regresses, an ssh space in the window has
+// no files, and nothing can be sent to the server or brought back.
+//
+// ssh here is a stand-in that runs the far side's command on this machine,
+// as the remote panel's own tests do (explorer/remote_test.go): the scripts
+// and their quoting are tested through a real sh, the network is not.
+func TestTheWindowSendsAndFetchesFilesOverSSH(t *testing.T) {
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "ssh"), []byte("#!/bin/sh\nfor a; do last=$a; done\nexec sh -c \"$last\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	// go keeps its caches under HOME, and the bridge is built after HOME
+	// moves: they are named where they are.
+	for _, v := range []string{"GOPATH", "GOMODCACHE", "GOCACHE"} {
+		out, err := exec.Command("go", "env", v).Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv(v, strings.TrimSpace(string(out)))
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	far := t.TempDir()
+	if err := os.WriteFile(filepath.Join(far, "on the server.txt"), []byte("from far away"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "ssh.toml")
+	store := sshconn.Store{}
+	c := store.Put(sshconn.Connection{Name: "box", Host: "box"})
+	if err := sshconn.Save(path, store); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(sshconn.PathEnv, path)
+	p := startDesktopBridge(t, "dsk6")
+
+	var list []desktopRemoteEntry
+	if err := json.Unmarshal(p.askRaw(t, map[string]any{"method": "ssh-list", "id": c.ID, "path": far}), &list); err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 1 || list[0].Name != "on the server.txt" || list[0].Dir {
+		t.Fatalf("the far folder lists %+v", list)
+	}
+
+	ended := func(up bool) map[string]any {
+		var end map[string]any
+		p.waitFor(t, "the copy's end", func() bool {
+			for _, ev := range p.events {
+				if ev["type"] == "transfer-end" && ev["up"] == up {
+					end = ev
+					return true
+				}
+			}
+			return false
+		})
+		if end["error"] != nil {
+			t.Fatalf("the copy failed: %v", end["error"])
+		}
+		return end
+	}
+
+	p.ask(t, map[string]any{"method": "ssh-get", "id": c.ID, "paths": []string{filepath.Join(far, "on the server.txt")}})
+	end := ended(false)
+	got, _ := end["done"].([]any)
+	if len(got) != 1 {
+		t.Fatalf("the download went to %v", end["done"])
+	}
+	if data, err := os.ReadFile(got[0].(string)); err != nil || string(data) != "from far away" {
+		t.Fatalf("the download holds %q, %v", data, err)
+	}
+	if !strings.HasPrefix(got[0].(string), home) {
+		t.Fatalf("the download went to %s, not the downloads folder under %s", got[0], home)
+	}
+
+	local := filepath.Join(t.TempDir(), "from here.txt")
+	if err := os.WriteFile(local, []byte("sent"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	p.ask(t, map[string]any{"method": "ssh-put", "id": c.ID, "paths": []string{local}, "dest": far})
+	ended(true)
+	if data, err := os.ReadFile(filepath.Join(far, "from here.txt")); err != nil || string(data) != "sent" {
+		t.Fatalf("the server got %q, %v", data, err)
+	}
 }

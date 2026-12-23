@@ -346,6 +346,11 @@ type desktopRequest struct {
 	// splits and closes them, as tend's own client does.
 	Call   string          `json:"call"`
 	Params json.RawMessage `json:"params"`
+	// Paths, IsDir and Dest are a copy over ssh: what is sent, whether the
+	// thing fetched is a folder, and the folder it goes into.
+	Paths []string `json:"paths"`
+	IsDir bool     `json:"is_dir"`
+	Dest  string   `json:"dest"`
 }
 
 func (b *desktopBridge) answer(id uint32, payload []byte) {
@@ -381,6 +386,18 @@ func (b *desktopBridge) handle(req desktopRequest) (any, error) {
 			result = json.RawMessage("null")
 		}
 		return result, nil
+	case "ssh":
+		return desktopSSHList()
+	case "ssh-command":
+		return desktopSSHCommand(req.ID)
+	case "ssh-home":
+		return desktopSSHHome(req.ID)
+	case "ssh-list":
+		return desktopSSHListDir(req.ID, req.Path)
+	case "ssh-get":
+		return b.sshTransfer(req, false)
+	case "ssh-put":
+		return b.sshTransfer(req, true)
 	case "home":
 		home, err := os.UserHomeDir()
 		return map[string]any{"home": home, "os": "unix"}, err
