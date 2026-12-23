@@ -2,9 +2,11 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path"
+	"slices"
 	"sync/atomic"
 	"time"
 
@@ -173,7 +175,13 @@ func (b *desktopBridge) sshTransfer(req desktopRequest, up bool) (any, error) {
 				}
 				where, err = m.Put(context.Background(), p, info.IsDir(), req.Dest, progress)
 			} else {
-				where, err = m.Fetch(context.Background(), p, req.IsDir, explorer.DownloadDir(), progress)
+				// Into the folder the transfer panel shows, or the
+				// downloads folder, as the remote panel saves.
+				dest := req.Dest
+				if dest == "" {
+					dest = explorer.DownloadDir()
+				}
+				where, err = m.Fetch(context.Background(), p, isDir(req, p), dest, progress)
 			}
 			if err != nil {
 				failed = fmt.Errorf("%s: %w", name, err)
@@ -188,4 +196,165 @@ func (b *desktopBridge) sshTransfer(req desktopRequest, up bool) (any, error) {
 		b.event(end)
 	}()
 	return map[string]any{"transfer": tid}, nil
+}
+
+// desktopSSHForm is a connection as the window's form sends it. The
+// password is write-only: the page never has the saved one, so an empty
+// password keeps what is saved (KeepFrom, for a copy, the one it copies),
+// and Clear takes it away.
+type desktopSSHForm struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Group    string `json:"group"`
+	Host     string `json:"host"`
+	Port     string `json:"port"`
+	User     string `json:"user"`
+	Password string `json:"password"`
+	KeepFrom string `json:"keep_from"`
+	Clear    bool   `json:"clear"`
+}
+
+// desktopSSHUpdate reads the connections, changes them and writes them
+// back, as tend's SSH list does with each change (tui_ssh.go).
+func desktopSSHUpdate(change func(*sshconn.Store) (any, error)) (any, error) {
+	path, err := sshconn.Path()
+	if err != nil {
+		return nil, err
+	}
+	store, err := sshconn.Load(path)
+	if err != nil {
+		return nil, err
+	}
+	out, err := change(&store)
+	if err != nil {
+		return nil, err
+	}
+	if err := sshconn.Save(path, store); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func desktopSSHSave(raw json.RawMessage) (any, error) {
+	var f desktopSSHForm
+	if err := json.Unmarshal(raw, &f); err != nil {
+		return nil, err
+	}
+	port, err := sshconn.ParsePort(f.Port)
+	if err != nil {
+		return nil, err
+	}
+	return desktopSSHUpdate(func(s *sshconn.Store) (any, error) {
+		c := sshconn.Connection{ID: f.ID, Name: f.Name, Group: f.Group, Host: f.Host, Port: port, User: f.User, Password: f.Password}
+		keep := f.KeepFrom
+		if keep == "" {
+			keep = f.ID
+		}
+		if old, ok := s.Find(keep); ok && c.Password == "" && !f.Clear {
+			c.Password = old.Password
+		}
+		c, err := sshconn.Normalize(c)
+		if err != nil {
+			return nil, err
+		}
+		if c.Group != "" && !slices.Contains(s.Groups(), c.Group) {
+			_ = s.AddGroup(c.Group)
+		}
+		c = s.Put(c)
+		return map[string]any{"id": c.ID}, nil
+	})
+}
+
+// desktopSSHEdit is the list's other changes: delete a connection, move it
+// to a group, and make, rename or delete a group.
+func desktopSSHEdit(raw json.RawMessage) (any, error) {
+	var e struct {
+		Op    string `json:"op"`
+		ID    string `json:"id"`
+		Group string `json:"group"`
+		Name  string `json:"name"`
+	}
+	if err := json.Unmarshal(raw, &e); err != nil {
+		return nil, err
+	}
+	return desktopSSHUpdate(func(s *sshconn.Store) (any, error) {
+		switch e.Op {
+		case "delete":
+			s.Remove(e.ID)
+		case "move":
+			c, ok := s.Find(e.ID)
+			if !ok {
+				return nil, fmt.Errorf("no saved connection %q", e.ID)
+			}
+			if e.Group != "" && !slices.Contains(s.Groups(), e.Group) {
+				if err := s.AddGroup(e.Group); err != nil {
+					return nil, err
+				}
+			}
+			c.Group = e.Group
+			s.Put(c)
+		case "group-add":
+			return nil, s.AddGroup(e.Name)
+		case "group-rename":
+			return nil, s.RenameGroup(e.Group, e.Name)
+		case "group-delete":
+			s.RemoveGroup(e.Group)
+		default:
+			return nil, fmt.Errorf("no change %q", e.Op)
+		}
+		return nil, nil
+	})
+}
+
+// desktopSSHDetails is a connection as the edit form shows it: all but the
+// password, which is only said to be there.
+func desktopSSHDetails(id string) (any, error) {
+	path, err := sshconn.Path()
+	if err != nil {
+		return nil, err
+	}
+	store, err := sshconn.Load(path)
+	if err != nil {
+		return nil, err
+	}
+	c, ok := store.Find(id)
+	if !ok {
+		return nil, fmt.Errorf("no saved connection %q", id)
+	}
+	port := ""
+	if c.Port != 0 {
+		port = fmt.Sprint(c.Port)
+	}
+	return map[string]any{"id": c.ID, "name": c.Name, "group": c.Group, "host": c.Host, "port": port, "user": c.User, "password": c.Password != "", "command": c.Command()}, nil
+}
+
+// isDir is whether a fetched path is a folder: Dirs names them, one per
+// path, and IsDir says it for a single one.
+func isDir(req desktopRequest, p string) bool {
+	if req.Dirs != nil {
+		return slices.Contains(req.Dirs, p)
+	}
+	return req.IsDir
+}
+
+// desktopSSHOp changes the other machine's files as the remote panel's menu
+// does (explorer/remote_ops.go): a new folder or file, a rename, a delete.
+func desktopSSHOp(req desktopRequest) (any, error) {
+	m, err := desktopSSHMachine(req.ID)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), desktopSSHWait)
+	defer cancel()
+	switch req.Command {
+	case "mkdir":
+		return nil, m.Create(ctx, req.Path, true)
+	case "mkfile":
+		return nil, m.Create(ctx, req.Path, false)
+	case "rename":
+		return nil, m.Move(ctx, req.Path, req.Dest)
+	case "delete":
+		return nil, m.Remove(ctx, req.Path)
+	}
+	return nil, fmt.Errorf("no change %q", req.Command)
 }

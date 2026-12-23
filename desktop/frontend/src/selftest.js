@@ -10,7 +10,7 @@ export function reportErrors() {
   console.error = (...a) => { App.Log('console.error: ' + a.map(String).join(' ')); err(...a) }
 }
 
-export async function selfTest({ session, terms, newTerminal, newSpace, toggleView, sshList, getEditor, getInspector, showInspector, dir }) {
+export async function selfTest({ session, terms, newTerminal, newSpace, toggleView, sshList, docs, sshView, getEditor, getInspector, showInspector, dir }) {
   const log = (s) => App.Log('selftest: ' + s)
   const wait = (ms) => new Promise(r => setTimeout(r, ms))
   const until = async (ok, ms = 8000) => { for (let i = 0; i < ms / 100 && !ok(); i++) await wait(100); return ok() }
@@ -53,8 +53,8 @@ export async function selfTest({ session, terms, newTerminal, newSpace, toggleVi
   log(`divider: width ${w0}→${pane.offsetWidth} cols ${cols0}→${agent?.term.cols}`)
   await (await import('./session.js')).call('pane.close', { pane: bottom.pane }).catch(() => {})
 
-  // The SSH list: tend's saved connections, a second click connects, the
-  // connection's space is in the ssh group and not in the spaces list.
+  // The SSH list: tend's saved connections; a double click connects in a
+  // tab of the middle, and the space shown stays the agent's.
   toggleView('ssh')
   const sshRows = () => [...document.querySelectorAll('#ssh .ssh-row')]
   await until(() => sshRows().length)
@@ -62,13 +62,28 @@ export async function selfTest({ session, terms, newTerminal, newSpace, toggleVi
   const spacesBefore = session.spaces().length
   const row = sshRows()[0]
   if (row) {
-    row.click(); row.click()
-    await until(() => session.spaces().length > spacesBefore)
+    row.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+    await until(() => session.spaces().length > spacesBefore && docs().some(d => d.kind === 'ssh'))
     const ws = session.spaces().find(w => w.group === 'ssh')
-    await until(() => document.querySelector('#ssh .ssh-row.selected'))
-    const inSpaces = [...document.querySelectorAll('#spaces .space-name')].some(e => e.textContent === ws?.name)
-    log(`ssh: rows=${sshRows().length} connections=${sshList().connections.length} opened=${!!ws} space=${ws?.name} shown=${session.workspace === ws?.id} rowSelected=${!!document.querySelector('#ssh .ssh-row.selected')} inSpacesList=${inSpaces} sidebarSpacesHidden=${document.getElementById('spaces-view').hidden} remoteFiles=${!document.getElementById('rfiles').hidden} localFilesHidden=${document.getElementById('files').hidden} sub="${document.getElementById('files-sub').textContent.slice(0, 60)}" target="${document.querySelector('#ssh .ssh-row')?.textContent}"`)
-    if (ws) await (await import('./session.js')).call('workspace.close', { workspace: ws.id }).catch(() => {})
+    const sshTab = document.querySelector('#doc-tabs .dtab.active')
+    const sshTerm = [...terms.values()].find(pt => pt.shown && pt.host.closest('#doc-pane'))
+    const agentStill = [...terms.values()].find(pt => pt.shown && pt.host.closest('#agent-pane'))
+    log(`ssh: rows=${sshRows().length} opened=${!!ws} space=${ws?.name} stayed=${session.workspace === homeSpace} tab="${sshTab?.textContent}" termInMiddle=${!!sshTerm} agentOnTheRight=${!!agentStill} listed=${!!document.querySelector('#ssh .ssh-row .state-dot.idle')} target="${row.textContent}"`)
+    // Files of the connection, in a transfer tab: this computer and the server.
+    sshView.cb.openFiles(sshView.connections()[0])
+    await until(() => document.querySelectorAll('.transfer .tx-side').length === 2 && document.querySelector('.tx-side .tx-row'), 6000)
+    const sides = document.querySelectorAll('.transfer .tx-side')
+    log(`transfer: sides=${sides.length} localRows=${sides[0]?.querySelectorAll('.tx-row').length} localPath="${sides[0]?.querySelector('.tx-path')?.value}" remoteStatus="${document.querySelector('.tx-status')?.textContent.slice(0, 50)}"`)
+    // Leaving the connection: its tab and its space go, nothing else.
+    for (const d of docs().filter(d => d.kind === 'ssh')) {
+      const x = [...document.querySelectorAll('#doc-tabs .dtab')].find(e => e.textContent.includes(d.name))?.querySelector('.x')
+      x?.click()
+      await wait(300)
+      document.querySelector('.modal .primary')?.click()
+    }
+    await until(() => !session.spaces().some(w => w.group === 'ssh'))
+    log(`disconnect: spaceGone=${!session.spaces().some(w => w.group === 'ssh')} sshTabs=${docs().filter(d => d.kind === 'ssh').length} stayed=${session.workspace === homeSpace}`)
+    for (const d of docs()) [...document.querySelectorAll('#doc-tabs .dtab')].find(e => e.textContent.includes(d.name))?.querySelector('.x')?.click()
   } else log(`ssh: rows=0 connections=${sshList().connections.length}`)
   toggleView('spaces')
   session.show(homeSpace); await wait(300)
@@ -81,6 +96,19 @@ export async function selfTest({ session, terms, newTerminal, newSpace, toggleVi
     bar.dispatchEvent(new PointerEvent('pointerup', { clientX: r.left + 20, clientY: y + 80, pointerId: 2, bubbles: true }))
     await wait(200)
     log(`files divider: spaces ${h0}→${top.offsetHeight} files=${document.getElementById('files-view').offsetHeight} title="${document.getElementById('files-title').textContent}"`)
+  }
+  // The space's menu, as tend's: renamed through it.
+  {
+    const r = document.querySelector('#spaces .space-row.selected') || document.querySelector('#spaces .space-row')
+    r.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 60, clientY: 80 }))
+    await wait(100)
+    const items = [...document.querySelectorAll('.ctx-menu .ctx-item')].map(e => e.textContent)
+    ;[...document.querySelectorAll('.ctx-menu .ctx-item')].find(e => /Renomear|Rename/.test(e.textContent))?.click()
+    await wait(100)
+    const input = document.querySelector('.modal input.field')
+    if (input) { input.value = 'renamed by the menu'; document.querySelector('.modal .primary').click() }
+    await until(() => session.space()?.name === 'renamed by the menu', 3000)
+    log(`space menu: items=${items.length} [${items.join('|')}] renamed=${session.space()?.name === 'renamed by the menu'}`)
   }
 
   const ed = await getEditor()

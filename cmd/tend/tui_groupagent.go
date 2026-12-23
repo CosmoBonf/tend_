@@ -185,6 +185,24 @@ func (t *tui) startAgentInGroup(group, arg string) error {
 	if agent.ID == "" || accountName != "" && account.Name == "" {
 		return nil
 	}
+	name, command := agentPaneCommand(agent, account)
+	err := t.newWorkspaceRunning(group, name, name, func(dir string) proto.PaneSpec {
+		spec := proto.PaneSpec{Command: command, Dir: dir, Agent: agent.ID}
+		if dir == "" {
+			spec.DirOf = dirOf
+		}
+		return spec
+	})
+	if err != nil {
+		t.setMessage(agent.Name+i18n.T(" did not start: ")+refusalText(err), true)
+	}
+	return nil
+}
+
+// agentPaneCommand is the name and the command of a pane that runs an
+// agent, with one of its accounts or its own login: what a group's "new
+// agent" starts, here and in tend desktop's window.
+func agentPaneCommand(agent proto.AgentStatus, account config.Account) (string, []string) {
 	// The path the catalog found it at: the program a pane runs is the
 	// server machine's, and a name looked up again could find another.
 	program := agent.Path
@@ -198,15 +216,5 @@ func (t *tui) startAgentInGroup(group, arg string) error {
 		command = []string{"/bin/sh", "-c", accountScript, "tend-agent",
 			integration.HomeEnv(agent.ID), account.HomeDir(), agent.ID, program}
 	}
-	err := t.newWorkspaceRunning(group, name, name, func(dir string) proto.PaneSpec {
-		spec := proto.PaneSpec{Command: command, Dir: dir, Agent: agent.ID}
-		if dir == "" {
-			spec.DirOf = dirOf
-		}
-		return spec
-	})
-	if err != nil {
-		t.setMessage(agent.Name+i18n.T(" did not start: ")+refusalText(err), true)
-	}
-	return nil
+	return name, command
 }

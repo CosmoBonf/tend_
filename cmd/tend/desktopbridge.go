@@ -350,6 +350,7 @@ type desktopRequest struct {
 	// thing fetched is a folder, and the folder it goes into.
 	Paths []string `json:"paths"`
 	IsDir bool     `json:"is_dir"`
+	Dirs  []string `json:"dirs"`
 	Dest  string   `json:"dest"`
 }
 
@@ -390,10 +391,22 @@ func (b *desktopBridge) handle(req desktopRequest) (any, error) {
 		return desktopSSHList()
 	case "ssh-command":
 		return desktopSSHCommand(req.ID)
+	case "agents":
+		return b.desktopAgents()
+	case "agent-command":
+		return b.desktopAgentCommand(req.ID)
+	case "ssh-save":
+		return desktopSSHSave(req.Params)
+	case "ssh-edit":
+		return desktopSSHEdit(req.Params)
+	case "ssh-details":
+		return desktopSSHDetails(req.ID)
 	case "ssh-home":
 		return desktopSSHHome(req.ID)
 	case "ssh-list":
 		return desktopSSHListDir(req.ID, req.Path)
+	case "ssh-op":
+		return desktopSSHOp(req)
 	case "ssh-get":
 		return b.sshTransfer(req, false)
 	case "ssh-put":
@@ -439,9 +452,19 @@ func (b *desktopBridge) handle(req desktopRequest) (any, error) {
 		}
 		list := []map[string]any{}
 		for _, e := range entries {
-			list = append(list, map[string]any{"name": e.Name(), "dir": e.IsDir()})
+			item := map[string]any{"name": e.Name(), "dir": e.IsDir()}
+			// The size and the time, for the transfer panel's columns: one
+			// stat each, which ReadDir has mostly done already.
+			if info, err := e.Info(); err == nil && !e.IsDir() {
+				item["size"] = info.Size()
+				item["mtime"] = info.ModTime().Unix()
+			}
+			list = append(list, item)
 		}
 		return list, nil
+	case "mkdir":
+		// Never over something there: Mkdir refuses a name taken.
+		return nil, os.Mkdir(req.Path, 0o755)
 	case "run":
 		return nil, b.run(req)
 	case "stop":

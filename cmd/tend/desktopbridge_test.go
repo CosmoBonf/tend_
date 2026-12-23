@@ -528,4 +528,89 @@ func TestTheWindowSendsAndFetchesFilesOverSSH(t *testing.T) {
 	if data, err := os.ReadFile(filepath.Join(far, "from here.txt")); err != nil || string(data) != "sent" {
 		t.Fatalf("the server got %q, %v", data, err)
 	}
+
+	// The transfer panel fetches into the folder it shows, and changes the
+	// other machine's files as the remote panel's menu does.
+	here := t.TempDir()
+	p.mu.Lock()
+	p.events = nil
+	p.mu.Unlock()
+	p.ask(t, map[string]any{"method": "ssh-get", "id": c.ID, "paths": []string{filepath.Join(far, "from here.txt")}, "dest": here})
+	ended(false)
+	if data, err := os.ReadFile(filepath.Join(here, "from here.txt")); err != nil || string(data) != "sent" {
+		t.Fatalf("fetched into the folder shown: %q, %v", data, err)
+	}
+	p.ask(t, map[string]any{"method": "ssh-op", "id": c.ID, "command": "mkdir", "path": filepath.Join(far, "new folder")})
+	p.ask(t, map[string]any{"method": "ssh-op", "id": c.ID, "command": "rename", "path": filepath.Join(far, "from here.txt"), "dest": filepath.Join(far, "new folder", "moved.txt")})
+	if _, err := os.Stat(filepath.Join(far, "new folder", "moved.txt")); err != nil {
+		t.Fatalf("the rename into the new folder: %v", err)
+	}
+	p.ask(t, map[string]any{"method": "ssh-op", "id": c.ID, "command": "delete", "path": filepath.Join(far, "new folder")})
+	if _, err := os.Stat(filepath.Join(far, "new folder")); !os.IsNotExist(err) {
+		t.Fatalf("the folder deleted is still there: %v", err)
+	}
+}
+
+// TestTheWindowKeepsTheSSHConnectionsAsTheTerminalDoes: the window's
+// connection manager adds, edits, copies, moves and deletes connections and
+// their groups in tend's own file, and a password typed once stays saved
+// though the window never sees it again. If it regresses, an edit made in
+// the window wipes the password, or the terminal's list disagrees with it.
+func TestTheWindowKeepsTheSSHConnectionsAsTheTerminalDoes(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "ssh.toml")
+	t.Setenv(sshconn.PathEnv, path)
+	p := startDesktopBridge(t, "dsk7")
+	load := func() sshconn.Store {
+		s, err := sshconn.Load(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	var made struct{ ID string }
+	raw := p.askRaw(t, map[string]any{"method": "ssh-save", "params": map[string]any{"name": "web", "group": "prod", "host": "deploy@10.0.0.5", "port": "2222", "password": "pw1"}})
+	if err := json.Unmarshal(raw, &made); err != nil {
+		t.Fatal(err)
+	}
+	c, ok := load().Find(made.ID)
+	if !ok || c.User != "deploy" || c.Host != "10.0.0.5" || c.Port != 2222 || c.Password != "pw1" || c.Group != "prod" {
+		t.Fatalf("saved %+v", c)
+	}
+	if g := load().Groups(); len(g) != 1 || g[0] != "prod" {
+		t.Fatalf("groups %v, want the connection's group made", g)
+	}
+
+	// Edited with the password left empty: the saved one stays.
+	p.ask(t, map[string]any{"method": "ssh-save", "params": map[string]any{"id": made.ID, "name": "web2", "group": "prod", "host": "10.0.0.6", "user": "deploy"}})
+	if c, _ := load().Find(made.ID); c.Name != "web2" || c.Host != "10.0.0.6" || c.Password != "pw1" || c.Port != 0 {
+		t.Fatalf("edited %+v, want the password kept", c)
+	}
+	// A copy takes the password of the one it copies.
+	var copied struct{ ID string }
+	_ = json.Unmarshal(p.askRaw(t, map[string]any{"method": "ssh-save", "params": map[string]any{"name": "web3", "host": "10.0.0.7", "keep_from": made.ID}}), &copied)
+	if c, _ := load().Find(copied.ID); copied.ID == made.ID || c.Password != "pw1" {
+		t.Fatalf("the copy is %+v", c)
+	}
+	if strings.Contains(string(p.askRaw(t, map[string]any{"method": "ssh-details", "id": made.ID})), "pw1") {
+		t.Fatal("the edit form was sent the password")
+	}
+
+	p.ask(t, map[string]any{"method": "ssh-edit", "params": map[string]any{"op": "move", "id": copied.ID, "group": "staging"}})
+	p.ask(t, map[string]any{"method": "ssh-edit", "params": map[string]any{"op": "group-rename", "group": "prod", "name": "live"}})
+	s := load()
+	if c, _ := s.Find(made.ID); c.Group != "live" {
+		t.Fatalf("renaming the group left %+v", c)
+	}
+	if c, _ := s.Find(copied.ID); c.Group != "staging" {
+		t.Fatalf("moving left %+v", c)
+	}
+	p.ask(t, map[string]any{"method": "ssh-edit", "params": map[string]any{"op": "group-delete", "group": "live"}})
+	p.ask(t, map[string]any{"method": "ssh-edit", "params": map[string]any{"op": "delete", "id": copied.ID}})
+	s = load()
+	if c, ok := s.Find(made.ID); !ok || c.Group != "" {
+		t.Fatalf("deleting the group lost or kept %+v", c)
+	}
+	if _, ok := s.Find(copied.ID); ok || slices.Contains(s.Groups(), "live") {
+		t.Fatalf("deleted ones are still there: %+v", s)
+	}
 }

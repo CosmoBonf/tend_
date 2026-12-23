@@ -101,6 +101,10 @@ export class Session {
       case 'notify':
         this.emit({ notify: ev })
         break
+      case 'pane-exited':
+        this.emit({ exited: ev.pane })
+        this.refresh()
+        break
       default:
         this.refresh()
     }

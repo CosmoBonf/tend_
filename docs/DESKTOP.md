@@ -106,6 +106,31 @@ tend desktop (Wails: Go + the system's web view)
   other machine's, read and copied as tend's remote files panel does
   (`explorer.SSH`). A copy outlasts the page's wait for an answer, so the
   bridge answers with its number and says how it goes in `transfer` events.
+- **The menus** are tend's (`internal/ui/menu.go`), on a right click and
+  on the "⋯" of each row: a space's (new space, new tab, new agent, rename,
+  group, move, close), a group's (fold, new space or agent here, its
+  folder, rename, delete), a tab's and a pane's. A group's "new agent" is
+  tend's: the bridge lists the agents installed on the server's machine and
+  hands back the command tend's own menu would run (`agentPaneCommand`).
+- **An ssh connection opens in a tab of the middle**, beside the editor,
+  not in the agent's column. It lives in a space of its own in the `ssh`
+  group, so tend's terminal finds it and it outlives the window, but the
+  window does not go to that space: the agent being worked with stays on
+  the right. The owner found the window jumping to the connection's space,
+  and back on leaving, at odds with the agent's. Leaving (q at "connect
+  again") ends the pane, and the window closes its space and its tab, as
+  tend's `sshPaneExited` does.
+- **The SSH list is a connection manager**, as Ásbrú's: folders made first
+  and filled after, a filter, and a menu to add, edit, copy, move and
+  delete, writing tend's `ssh.toml` through the bridge (`ssh-save`,
+  `ssh-edit`). The edit form is the only place a host or user is shown; the
+  password is write-only — empty keeps the saved one, which the page never
+  holds.
+- **The transfer panel** is WinSCP's layout: this computer on the left, the
+  server on the right, files dragged from one to the other or sent with the
+  arrows (F5), and a queue with each copy's progress. The server side is
+  `explorer.SSH`, as the remote files panel's: listing, `Fetch`, `Put`,
+  and its new folder, rename and delete (`ssh-op`).
 - **Saving** sends the modification time the file was read at; a file changed
   on disk since — by an agent — is not written over, and the window asks.
   Times travel as strings: JavaScript holds 53 bits, and a time in

@@ -1,12 +1,14 @@
 import './style.css'
 import { App, on, request } from './bridge.js'
 import { setLanguage, t, applyStatic, language } from './i18n.js'
-import { $, el, splitter, toast } from './ui.js'
+import { $, el, splitter, toast, menu, prompt, confirm } from './ui.js'
 import { icons } from './icons.js'
 import { Session, call, baseName } from './session.js'
 import { PaneTerm, zoom } from './paneterm.js'
 import { Files } from './files.js'
 import { RemoteFiles } from './remotefiles.js'
+import { SSHView } from './sshview.js'
+import { Transfer } from './transfer.js'
 import { startSpell, onSpellState, onSpellCount } from './spell.js'
 import { reportErrors, selfTest } from './selftest.js'
 
@@ -108,7 +110,7 @@ const session = new Session()
 
 const files = new Files($('#files'), { onOpen: (path) => openFile(path) })
 $('#spaces-tools').append(
-  el('button', { class: 'tool', title: t('New space'), html: icons.plus, onclick: () => chooseNewSpace() }),
+  el('button', { class: 'tool', title: t('New...'), html: icons.plus, onclick: (e) => { const r = e.currentTarget.getBoundingClientRect(); newMenu(r.left, r.bottom) } }),
 )
 const remote = new RemoteFiles($('#rfiles'), {
   status: (text, kind = '') => {
@@ -125,48 +127,238 @@ $('#files-tools').append(
   el('button', { class: 'tool', title: t('Collapse all'), html: icons.collapse, onclick: () => files.collapseAll() }),
 )
 
+// --- the spaces, in their groups, each with tend's menu ---------------------------
+
+// Folded groups are this window's, as they are each of tend's clients'.
+const folded = new Set(JSON.parse(localStorage.getItem('tend.ws.folded') || '[]'))
+const saveFolded = () => localStorage.setItem('tend.ws.folded', JSON.stringify([...folded]))
+const groupInfo = (name) => (session.snap?.groups || []).find(g => g.name === name) || { name }
+const groupNames = () => (session.snap?.groups || []).map(g => g.name).filter(g => g !== SSH_GROUP)
+
+// drawSpaces lists the spaces in the session's order, each group where its
+// first space is, as tend's sidebar does (spaceRowsFrom); a group with no
+// space yet comes after them all.
 function drawSpaces() {
   const host = $('#spaces')
   const rows = []
-  let group = null
-  // The connections' spaces are reached from the SSH list, as in tend's
-  // terminal (spaceRowsFrom): the spaces list is the work's.
-  const spaces = session.spaces().filter(ws => !isSSH(ws)).sort((a, b) => (a.group || '').localeCompare(b.group || ''))
-  for (const ws of spaces) {
-    if ((ws.group || '') !== group) {
-      group = ws.group || ''
-      if (group) rows.push(el('div', { class: 'space-group' }, group))
-    }
-    const state = session.stateOf(ws)
+  const seen = new Set()
+  const spaces = session.spaces().filter(ws => !isSSH(ws))
+  const emitGroup = (g) => {
+    seen.add(g)
+    const members = spaces.filter(w => w.group === g)
+    const isFolded = folded.has(g)
+    const waiting = members.filter(w => session.stateOf(w) === 'blocked').length
     rows.push(el('div', {
-      class: 'space-row' + (ws.id === session.workspace ? ' selected' : '') + (group ? ' grouped' : ''),
-      title: session.dirOf(ws),
-      onclick: () => session.show(ws.id),
+      class: 'space-group' + (isFolded ? ' folded' : ''),
+      onclick: () => { if (folded.has(g)) folded.delete(g); else folded.add(g); saveFolded(); drawSpaces() },
+      oncontextmenu: (e) => { e.preventDefault(); groupMenu(g, e.clientX, e.clientY) },
     },
-    el('span', { class: 'state-dot ' + (state || 'none'), title: state ? t(state) : '' }),
-    el('span', { class: 'space-name' }, session.nameOf(ws)),
-    // The project the agent is in, as tend's list shows each space's
-    // agent under it: "space 5" alone did not say which project it was.
-    el('span', { class: 'space-project' }, baseName(session.dirOf(ws))),
-    ws.branch ? el('span', { class: 'space-branch' }, '⎇ ' + ws.branch) : null))
+    el('span', {}, g),
+    el('span', { class: 'grow' }),
+    waiting ? el('span', { class: 'group-wait', title: t('waiting for you') }, String(waiting)) : null,
+    el('button', { class: 'tool row-more', title: t('More'), html: icons.menu, onclick: (e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); groupMenu(g, r.left, r.bottom) } })))
+    if (!isFolded) for (const w of members) rows.push(spaceRow(w, true))
   }
+  for (const ws of spaces) {
+    if (!ws.group) { rows.push(spaceRow(ws, false)); continue }
+    if (!seen.has(ws.group)) emitGroup(ws.group)
+  }
+  for (const g of groupNames()) if (!seen.has(g)) emitGroup(g)
   if (!rows.length) rows.push(el('div', { class: 'files-empty' }, t('No spaces yet')))
   host.replaceChildren(...rows)
 }
 
-// --- the ssh connections: tend's own list, opened from here ---------------------
+function spaceRow(ws, grouped) {
+  const state = session.stateOf(ws)
+  return el('div', {
+    class: 'space-row' + (ws.id === session.workspace ? ' selected' : '') + (grouped ? ' grouped' : ''),
+    title: session.dirOf(ws),
+    onclick: () => session.show(ws.id),
+    oncontextmenu: (e) => { e.preventDefault(); spaceMenu(ws, e.clientX, e.clientY) },
+  },
+  el('span', { class: 'state-dot ' + (state || 'none'), title: state ? t(state) : '' }),
+  el('span', { class: 'space-name' }, session.nameOf(ws)),
+  // The project the agent is in, as tend's list shows each space's
+  // agent under it: "space 5" alone did not say which project it was.
+  el('span', { class: 'space-project' }, baseName(session.dirOf(ws))),
+  ws.branch ? el('span', { class: 'space-branch' }, '⎇ ' + ws.branch) : null,
+  el('button', { class: 'tool row-more', title: t('More'), html: icons.menu, onclick: (e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); spaceMenu(ws, r.left, r.bottom) } }))
+}
+
+// The menus are tend's (internal/ui/menu.go SpaceMenu, GroupMenu, TabMenu,
+// AgentMenu), item for item where the window can do the thing.
+function spaceMenu(ws, x, y) {
+  const groups = groupNames().filter(g => g !== ws.group)
+  menu([
+    { label: t('New space'), action: () => newSpaceIn(ws.group || '') },
+    { label: t('New tab'), action: () => newTab(ws) },
+    { label: t('New agent'), sub: agentItems(ws.group || '') },
+    '-',
+    { label: t('Rename...'), action: () => renameSpace(ws) },
+    { label: t('New group...'), action: () => groupSpace(ws, null) },
+    { label: t('Move to group'), disabled: !groups.length && !ws.group, sub: [
+      ...groups.map(g => ({ label: g, action: () => groupSpace(ws, g) })),
+      ws.group ? { label: t('Out of ') + ws.group, action: () => groupSpace(ws, '') } : null,
+    ] },
+    { label: t('Move up'), action: () => moveSpace(ws, -1) },
+    { label: t('Move down'), action: () => moveSpace(ws, 1) },
+    '-',
+    { label: t('Close space'), danger: true, action: async () => {
+      if (await confirm(t('Close the space?'), `${session.nameOf(ws)}\n\n${t('What runs in it is stopped.')}`, t('Close space'))) closeSpace(ws.id)
+    } },
+  ], x, y)
+}
+
+function groupMenu(g, x, y) {
+  const info = groupInfo(g)
+  menu([
+    { label: folded.has(g) ? t('Unfold') : t('Fold'), action: () => { if (folded.has(g)) folded.delete(g); else folded.add(g); saveFolded(); drawSpaces() } },
+    { label: t('New space here'), action: () => newSpaceIn(g) },
+    { label: t('New agent here'), sub: agentItems(g) },
+    '-',
+    { label: info.dir ? t('Folder: ') + info.dir : t('Set folder...'), action: async () => {
+      const dir = await App.ChooseFolder().catch(() => '')
+      if (dir) call('group.set_dir', { group: g, dir }).then(() => session.refresh(), fail)
+    } },
+    info.dir ? { label: t('Clear folder'), action: () => call('group.set_dir', { group: g, dir: '' }).then(() => session.refresh(), fail) } : null,
+    { label: t('Rename group...'), action: async () => {
+      const name = await prompt(t('Rename group'), g, t('Name'))
+      if (name && name !== g) call('group.rename', { group: g, name }).then(() => session.refresh(), fail)
+    } },
+    { label: t('Delete group'), danger: true, action: async () => {
+      if (await confirm(t('Delete the group?'), `${g}\n\n${t('Its spaces are kept, out of any group.')}`, t('Delete group'))) call('group.delete', { group: g }).then(() => session.refresh(), fail)
+    } },
+  ], x, y)
+}
+
+// newMenu is the "+" over the spaces: tend's NewSpaceMenu.
+function newMenu(x, y) {
+  menu([
+    { label: t('New space...'), action: () => chooseNewSpace() },
+    { label: t('New agent'), sub: agentItems('') },
+    { label: t('New group...'), action: async () => {
+      const name = await prompt(t('New group'), '', t('Name'))
+      if (name) newSpaceIn(name, true)
+    } },
+  ], x, y)
+}
+
+// agentItems are the installed agents as a submenu, read when it opens:
+// one installed since shows without restarting anything.
+let agentChoices = null
+function agentItems(group) {
+  if (!agentChoices) {
+    request('agents').then(list => { agentChoices = list }).catch(() => { agentChoices = [] })
+    return [{ label: t('looking for the agents installed here…'), disabled: true }]
+  }
+  if (!agentChoices.length) return [{ label: t('no agent is installed here'), disabled: true }]
+  return agentChoices.map(a => ({ label: a.label, action: () => startAgent(group, a) }))
+}
+
+async function renameSpace(ws) {
+  const name = await prompt(t('Rename space'), ws.name || '', t('Name'))
+  if (name && name !== ws.name) call('workspace.rename', { workspace: ws.id, name }).then(() => session.refresh(), fail)
+}
+
+// groupSpace puts a space in a group: a new one named here (g null), one
+// there is, or none ('').
+async function groupSpace(ws, g) {
+  if (g === null) g = await prompt(t('New group'), '', t('Name'))
+  if (g === null || g === undefined) return
+  try { await call('workspace.group', { workspace: ws.id, group: g }); await session.refresh() } catch (err) { fail(err) }
+}
+
+async function moveSpace(ws, delta) {
+  try { await call('workspace.move', { id: ws.id, delta }); await session.refresh() } catch (err) {
+    if (!/nothing to move|already/i.test(String(err))) fail(err)
+  }
+}
+
+// newSpaceIn makes a space in a group, in the group's folder, or one chosen
+// when the group has none, as tend's newWorkspaceRunning does.
+async function newSpaceIn(group, ask = false) {
+  let dir = groupInfo(group).dir || ''
+  if (!dir || ask) dir = (await App.ChooseFolder().catch(() => '')) || dir
+  if (!dir && ask) return
+  const id = await newSpace(dir, group)
+  if (id && group) session.refresh()
+}
+
+async function newTab(ws) {
+  try {
+    const n = ws.tabs.length + 1
+    const dirOf = session.panesOf(session.tab(ws)).main.find(p => p.agent) || session.panesOf(session.tab(ws)).main[0]
+    const r = await call('tab.new', { workspace: ws.id, name: `tab ${n}`, pane: dirOf ? { dir_of: dirOf.id } : { dir: session.dirOf(ws) } })
+    await session.refresh()
+    session.show(ws.id, r.tab)
+  } catch (err) { fail(err) }
+}
+
+// startAgent starts an agent in a space of its own in a group, as tend's
+// "new agent here" does (startAgentInGroup): in the group's folder, or
+// where the agent in view works.
+async function startAgent(group, choice) {
+  try {
+    const spec = await request('agent-command', { id: choice.arg })
+    const dir = groupInfo(group).dir || ''
+    const beside = !dir ? session.panesOf().main.find(p => p.agent) || session.panesOf().main[0] : null
+    const ws = await call('workspace.new', { name: spec.name, dir })
+    try {
+      if (group) await call('workspace.group', { workspace: ws.workspace, group })
+      await call('tab.new', { workspace: ws.workspace, name: spec.name, pane: { command: spec.command, agent: spec.agent, dir, dir_of: beside?.id } })
+    } catch (err) {
+      await call('workspace.close', { workspace: ws.workspace }).catch(() => {})
+      throw err
+    }
+    await session.refresh()
+    session.show(ws.workspace)
+  } catch (err) { fail(err) }
+}
+
+// tabMenu and paneMenu are on the agent's head: its tabs, and its panes.
+function tabMenu(ws, tab, x, y) {
+  menu([
+    { label: t('New tab'), action: () => newTab(ws) },
+    { label: t('Rename...'), action: async () => {
+      const name = await prompt(t('Rename tab'), tab.name || '', t('Name'))
+      if (name) call('tab.rename', { tab: tab.id, name }).then(() => session.refresh(), fail)
+    } },
+    { label: t('Move left'), action: () => call('tab.move', { id: tab.id, delta: -1 }).then(() => session.refresh(), () => {}) },
+    { label: t('Move right'), action: () => call('tab.move', { id: tab.id, delta: 1 }).then(() => session.refresh(), () => {}) },
+    '-',
+    { label: t('Close tab'), danger: true, action: async () => {
+      if (await confirm(t('Close the tab?'), tab.name || '', t('Close tab'))) call('tab.close', { tab: tab.id }).then(() => session.refresh(), fail)
+    } },
+  ], x, y)
+}
+
+function paneMenu(p, x, y) {
+  menu([
+    { label: t('Rename...'), action: async () => {
+      const name = await prompt(t('Rename'), p.title || '', t('Name'))
+      if (name) call('pane.rename', { pane: p.id, name }).then(() => session.refresh(), fail)
+    } },
+    { label: t('New terminal beside'), action: () => newTerminal() },
+    '-',
+    { label: t('Close pane'), danger: true, action: async () => {
+      if (await confirm(t('Close the pane?'), labelOf(p), t('Close pane'))) closePane(p.id)
+    } },
+  ], x, y)
+}
+
+// --- the ssh connections: tend's own list, opened in tabs of the middle ---------
 
 const SSH_GROUP = 'ssh'
 const isSSH = (ws) => ws?.group === SSH_GROUP
-let sshList = { connections: [], groups: [] }
-let picked = ''
 
-async function loadSSH() {
-  try { sshList = await request('ssh') } catch (err) { fail(err) }
-  // render, not drawSSH alone: an ssh space shown finds its connection, and
-  // its files, in this list.
-  render()
-}
+const sshView = new SSHView($('#ssh'), $('#ssh-tools'), {
+  connect: (c, again) => connectSSH(c, again),
+  openFiles: (c) => openTransfer(c),
+  isOpen: (c) => !!openOf(c),
+  onChange: () => render(),
+  fail: (err) => fail(err),
+})
+const loadSSH = () => sshView.load()
 
 // openOf is where a connection is open: the pane named after it, or the
 // space it was opened in, as tend's sshOpenLocked finds it.
@@ -184,57 +376,26 @@ function openOf(c) {
 }
 
 function drawSSH() {
-  const host = $('#ssh')
-  if (!host || $('#ssh-view').hidden) return
-  const rows = []
-  const byGroup = new Map([['', []], ...sshList.groups.map(g => [g, []])])
-  for (const c of sshList.connections) (byGroup.get(c.group || '') || byGroup.set(c.group, []).get(c.group)).push(c)
-  const known = new Set()
-  for (const [group, list] of byGroup) {
-    if (group) rows.push(el('div', { class: 'space-group' }, group))
-    for (const c of list) {
-      const open = openOf(c)
-      if (open) known.add(open.ws.id)
-      rows.push(el('div', {
-        class: 'space-row ssh-row' + (group ? ' grouped' : '') + (open && open.ws.id === session.workspace ? ' selected' : '') + (picked === c.id ? ' picked' : ''),
-        // Who and where a connection logs in is not written in the list:
-        // the window is shown to others, and those are the server's keys.
-        title: open ? '' : t('click again to connect'),
-        onclick: () => {
-          if (open) { session.show(open.ws.id); return }
-          // Only a click on the connection already picked connects, as in
-          // the terminal: a single click, easily made by mistake, logs in
-          // nowhere.
-          if (picked !== c.id) { picked = c.id; drawSSH(); return }
-          picked = ''
-          connectSSH(c)
-        },
-      },
-      el('span', { class: 'state-dot ' + (open ? 'idle' : 'none'), title: open ? t('connected') : '' }),
-      el('span', { class: 'space-name' }, c.name)))
-    }
-  }
-  // Spaces of the ssh group no saved connection names: opened by hand, or
-  // left empty by a connection that ended.
+  if ($('#ssh-view').hidden) return
+  const known = new Set(sshView.connections().map(c => openOf(c)?.ws.id).filter(Boolean))
   // An empty one named after a connection is that connection's, ended: it
   // is the connection's row already, and listing it again read as a second
   // SENDEXPRESS.
   const others = session.spaces().filter(ws => isSSH(ws) && !known.has(ws.id) &&
-    !(ws.tabs.length === 0 && sshList.connections.some(c => c.name === ws.name)))
-  if (others.length) {
-    rows.push(el('div', { class: 'space-group' }, t('Other ssh spaces')))
-    for (const ws of others) {
-      rows.push(el('div', {
-        class: 'space-row grouped' + (ws.id === session.workspace ? ' selected' : ''),
-        onclick: () => session.show(ws.id),
-      },
-      el('span', { class: 'state-dot ' + (ws.tabs.length ? 'idle' : 'none') }),
-      el('span', { class: 'space-name' }, session.nameOf(ws)),
-      el('button', { class: 'tool', title: t('Close space'), html: icons.close, onclick: (e) => { e.stopPropagation(); closeSpace(ws.id) } })))
-    }
-  }
-  if (!rows.length) rows.push(el('div', { class: 'files-empty' }, t('No saved connections. Add one in tend in the terminal (the SSH list).')))
-  host.replaceChildren(...rows)
+    !(ws.tabs.length === 0 && sshView.connections().some(c => c.name === ws.name)))
+  sshView.setSpaces({
+    others,
+    closeSpace,
+    // Another ssh space opens as a tab of the middle too.
+    showSpace: (id) => {
+      const ws = session.space(id)
+      const pane = ws && session.pane(ws.tabs[0]?.panes[0])
+      if (pane) openDoc({ kind: 'ssh', key: 'ssh:' + pane.id, pane: pane.id, name: session.nameOf(ws) })
+      else session.show(id)
+    },
+    currentSpace: session.workspace,
+  })
+  sshView.draw()
 }
 
 // closeSpace closes a space; one already gone — closed by a click before,
@@ -256,18 +417,27 @@ async function closeSpace(id) {
 // sshOf is the saved connection an ssh space is, by the pane named after
 // it or by the space's name.
 function sshOf(ws) {
-  return sshList.connections.find(c => openOf(c)?.ws.id === ws?.id) || sshList.connections.find(c => c.name === ws?.name) || null
+  const list = sshView.connections()
+  return list.find(c => openOf(c)?.ws.id === ws?.id) || list.find(c => c.name === ws?.name) || null
 }
 
-// connectSSH opens a connection in a space of its own, named after it and
-// kept in the ssh group, as tend's connectSSH does.
-async function connectSSH(c) {
+// connectSSH opens a connection in a tab of the middle. The connection
+// lives in a space of its own in the ssh group, as tend's connectSSH keeps
+// it — so the terminal's list finds it, and it outlives the window — but
+// the window does not go to that space: the agent being worked with stays
+// on the right, and ending the connection takes nothing else with it. The
+// owner found the window jumping to the connection's space, and back on
+// leaving, at odds with the agent's.
+async function connectSSH(c, again = false) {
+  const open = openOf(c)
+  if (open && !again) { openDoc({ kind: 'ssh', key: 'ssh:' + open.pane.id, pane: open.pane.id, name: c.name, conn: c.id }); return }
   try {
     const { name, command } = await request('ssh-command', { id: c.id })
     const ws = await call('workspace.new', { name, dir: '' })
+    let r
     try {
       await call('workspace.group', { workspace: ws.workspace, group: SSH_GROUP })
-      const r = await call('tab.new', { workspace: ws.workspace, name, pane: { command, title: name } })
+      r = await call('tab.new', { workspace: ws.workspace, name, pane: { command, title: name } })
       // Named after the connection, which ssh's own title then does not
       // replace: it is how the list finds the connection open.
       await call('pane.rename', { pane: r.pane, name })
@@ -276,8 +446,102 @@ async function connectSSH(c) {
       throw err
     }
     await session.refresh()
-    session.show(ws.workspace)
+    openDoc({ kind: 'ssh', key: 'ssh:' + r.pane, pane: r.pane, name, conn: c.id })
+    termFor(r.pane).focus()
   } catch (err) { fail(err) }
+}
+
+function openTransfer(c) {
+  openDoc({ kind: 'files', key: 'files:' + c.id, conn: c.id, name: c.name })
+}
+
+// --- the tabs of the middle: the editor, ssh connections, transfers -------------
+
+// docs are the middle's tabs besides the editor's, kept across launches.
+let docs = JSON.parse(localStorage.getItem('tend.ws.docs') || '[]')
+let activeDoc = localStorage.getItem('tend.ws.activeDoc') || 'editor'
+const docBodies = new Map() // key → its element
+const transfers = new Map() // key → Transfer
+const saveDocs = () => {
+  localStorage.setItem('tend.ws.docs', JSON.stringify(docs))
+  localStorage.setItem('tend.ws.activeDoc', activeDoc)
+}
+
+function openDoc(d) {
+  if (!docs.some(x => x.key === d.key)) docs.push(d)
+  activeDoc = d.key
+  saveDocs()
+  render()
+}
+
+async function closeDoc(key) {
+  const d = docs.find(x => x.key === key)
+  if (!d) return
+  if (d.kind === 'ssh') {
+    const where = paneSpace(d.pane)
+    if (where && !await confirm(t('Disconnect?'), d.name, t('Disconnect'))) return
+    if (where) closeSpace(where.id)
+  }
+  dropDoc(key)
+}
+
+function dropDoc(key) {
+  docs = docs.filter(x => x.key !== key)
+  transfers.get(key)?.dispose()
+  transfers.delete(key)
+  docBodies.get(key)?.remove()
+  docBodies.delete(key)
+  if (activeDoc === key) activeDoc = 'editor'
+  saveDocs()
+  render()
+}
+
+function paneSpace(pane) {
+  return session.spaces().find(ws => ws.tabs.some(tb => tb.panes.includes(pane)))
+}
+
+function docBody(key) {
+  let b = docBodies.get(key)
+  if (!b) { b = el('div', { class: 'doc-body' }); $('#doc-pane').append(b); docBodies.set(key, b) }
+  return b
+}
+
+// drawDocs draws the middle's tab strip and shows the tab chosen. It
+// returns the ssh pane in view, for render to subscribe to.
+function drawDocs() {
+  // An ssh tab whose pane is gone — the connection ended, or was closed
+  // in tend's terminal — goes with it.
+  if (session.snap) for (const d of [...docs]) if (d.kind === 'ssh' && !session.pane(d.pane)) dropDoc(d.key)
+  if (!docs.some(d => d.key === activeDoc)) activeDoc = 'editor'
+  const strip = $('#doc-tabs')
+  strip.hidden = !docs.length
+  strip.replaceChildren(
+    el('div', { class: 'dtab' + (activeDoc === 'editor' ? ' active' : ''), onclick: () => { activeDoc = 'editor'; saveDocs(); render() } },
+      el('span', { html: icons.file }), el('span', {}, t('Editor'))),
+    ...docs.map(d => el('div', {
+      class: 'dtab' + (activeDoc === d.key ? ' active' : ''),
+      title: d.kind === 'files' ? t('Files (send and download)') : t('ssh connection'),
+      onclick: () => { activeDoc = d.key; saveDocs(); render(); if (d.kind === 'ssh') termFor(d.pane).focus() },
+      onauxclick: (e) => { if (e.button === 1) closeDoc(d.key) },
+    },
+    el('span', { html: d.kind === 'files' ? icons.download : icons.ssh }),
+    el('span', {}, d.kind === 'files' ? `${d.name} · ${t('files')}` : d.name),
+    el('span', { class: 'x', title: d.kind === 'ssh' ? t('Disconnect') : t('Close'), html: icons.close, onclick: (e) => { e.stopPropagation(); closeDoc(d.key) } }))),
+  )
+  const onEditor = activeDoc === 'editor'
+  $('#editor-pane').hidden = !onEditor
+  $('#doc-pane').hidden = onEditor
+  for (const [key, b] of docBodies) b.hidden = key !== activeDoc
+  if (onEditor) return null
+  const d = docs.find(x => x.key === activeDoc)
+  const body = docBody(d.key)
+  body.hidden = false
+  if (d.kind === 'files' && !transfers.has(d.key)) {
+    const c = sshView.find(d.conn)
+    if (c) transfers.set(d.key, new Transfer(body, c))
+    else body.replaceChildren(el('div', { class: 'empty' }, t('Loading the connections…')))
+  }
+  return d.kind === 'ssh' ? [session.pane(d.pane), body] : null
 }
 
 // --- the panes: the agent on the right, the terminals at the bottom -----------
@@ -329,11 +593,12 @@ function drawAgent(tab, panes) {
     chips.push(el('div', { class: 'tab-chips' }, ...ws.tabs.map((tb, i) => el('button', {
       class: 'chip' + (tb.id === tab?.id ? ' on' : ''),
       onclick: () => session.show(ws.id, tb.id),
+      oncontextmenu: (e) => { e.preventDefault(); tabMenu(ws, tb, e.clientX, e.clientY) },
     }, tb.name || `${t('tab')} ${i + 1}`))))
   }
   const state = stateOf(pick)
   head.replaceChildren(
-    el('div', { class: 'agent-title' },
+    el('div', { class: 'agent-title', oncontextmenu: (e) => { e.preventDefault(); if (pick) paneMenu(pick, e.clientX, e.clientY) } },
       el('span', { class: 'state-dot ' + (state || 'none') }),
       el('span', { class: 'agent-name' }, labelOf(pick) || t('Agent')),
       state ? el('span', { class: 'agent-state ' + state }, t(stateWords[state] || state)) : null,
@@ -341,7 +606,9 @@ function drawAgent(tab, panes) {
       ...(mains.length > 1 ? mains.map(p => el('button', {
         class: 'chip small' + (p === pick ? ' on' : ''),
         onclick: () => { chosen.main[tab.id] = p.id; render() },
-      }, labelOf(p))) : [])),
+        oncontextmenu: (e) => { e.preventDefault(); e.stopPropagation(); paneMenu(p, e.clientX, e.clientY) },
+      }, labelOf(p))) : []),
+      ws ? el('button', { class: 'tool row-more always', title: t('More'), html: icons.menu, onclick: (e) => { const r = e.currentTarget.getBoundingClientRect(); ws && tabMenu(ws, tab, r.left, r.bottom) } }) : null),
     ...chips)
   $('#agent-empty').hidden = !!pick
   // An ssh space's panes are on the other machine: tend's terminal shows
@@ -390,7 +657,9 @@ function render() {
   const main = drawAgent(tab, panes)
   const bottom = drawPanel(tab, panes)
 
+  const doc = drawDocs()
   const visible = []
+  if (doc?.[0]) visible.push(doc)
   if (shown.agent && main) visible.push([main, $('#agent-body')])
   if (shown.panel && bottom) visible.push([bottom, $('#panel-body')])
   const ids = new Set(visible.map(([p]) => p.id))
@@ -474,11 +743,12 @@ async function newTerminal() {
 // newSpace makes a space with a shell in it, in a folder, as tend's own
 // "new space" does (cmd/tend/tui_nav.go newWorkspaceRunning): a first tab
 // that does not start takes the space with it.
-async function newSpace(dir = '') {
+async function newSpace(dir = '', group = '') {
   const n = session.spaces().length + 1
   try {
     const ws = await call('workspace.new', { name: dir ? baseName(dir) : `space ${n}`, dir })
     try {
+      if (group) await call('workspace.group', { workspace: ws.workspace, group })
       await call('tab.new', { workspace: ws.workspace, name: 'tab 1', pane: { dir } })
     } catch (err) {
       await call('workspace.close', { workspace: ws.workspace }).catch(() => {})
@@ -486,6 +756,7 @@ async function newSpace(dir = '') {
     }
     await session.refresh()
     session.show(ws.workspace)
+    return ws.workspace
   } catch (err) { fail(err) }
 }
 
@@ -500,6 +771,14 @@ async function closePane(id) {
 
 session.onChange((why) => {
   if (why?.notify) { toast([why.notify.title, why.notify.body].filter(Boolean).join(' — ')); return }
+  // A connection left (q at "connect again") ends its pane: its space is
+  // closed, as tend's sshPaneExited does, and its tab goes with it.
+  if (why?.exited) {
+    const d = docs.find(x => x.kind === 'ssh' && x.pane === why.exited)
+    const ws = d && paneSpace(d.pane)
+    if (ws && isSSH(ws)) closeSpace(ws.id)
+    return
+  }
   render()
 })
 
@@ -737,7 +1016,7 @@ await start()
 getEditor()
 readLanguage()
 loadSSH()
-App.SelfTestDir().then(dir => dir && selfTest({ session, terms, newTerminal, newSpace, toggleView, sshList: () => sshList, getEditor, getInspector, showInspector, dir }))
+App.SelfTestDir().then(dir => dir && selfTest({ session, terms, newTerminal, newSpace, toggleView, sshList: () => sshView.list, docs: () => docs, sshView, getEditor, getInspector, showInspector, dir }))
 setInterval(readLanguage, 15000)
 // The tree follows what agents write, read again while the window is in
 // front and the files are shown: a tree that has to be told is not trusted.

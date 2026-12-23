@@ -78,3 +78,99 @@ export function humanSize(n) {
 
 export const isMac = () => document.body.classList.contains('mac')
 export { t }
+
+// menu shows a context menu at a point. items are { label, action, sub,
+// danger, disabled } or '-' for a rule; sub is a list of its own, opened
+// beside. A menu acts on what it was opened on, as tend's does
+// (cmd/tend/tui_menu.go): there is no selection to be wrong about.
+let openMenus = []
+export function closeMenus() { for (const m of openMenus) m.remove(); openMenus = [] }
+export function menu(items, x, y, depth = 0) {
+  if (depth === 0) closeMenus()
+  const box = el('div', { class: 'ctx-menu', role: 'menu' })
+  for (const it of items) {
+    if (it === '-') { box.append(el('div', { class: 'ctx-rule' })); continue }
+    if (!it) continue
+    const row = el('div', {
+      class: 'ctx-item' + (it.danger ? ' danger' : '') + (it.disabled ? ' disabled' : '') + (it.sub ? ' has-sub' : ''),
+      onclick: (e) => {
+        e.stopPropagation()
+        if (it.disabled) return
+        if (it.sub) { const r = row.getBoundingClientRect(); menu(it.sub, r.right - 2, r.top, depth + 1); return }
+        closeMenus()
+        it.action?.()
+      },
+      onmouseenter: () => {
+        while (openMenus.length > depth + 1) openMenus.pop().remove()
+        if (it.sub && !it.disabled) { const r = row.getBoundingClientRect(); menu(it.sub, r.right - 2, r.top, depth + 1) }
+      },
+    }, el('span', {}, it.label), it.sub ? el('span', { class: 'ctx-arrow' }, '›') : null)
+    box.append(row)
+  }
+  document.body.append(box)
+  openMenus.push(box)
+  const r = box.getBoundingClientRect()
+  box.style.left = Math.max(4, Math.min(x, innerWidth - r.width - 4)) + 'px'
+  box.style.top = Math.max(4, Math.min(y, innerHeight - r.height - 4)) + 'px'
+  return box
+}
+addEventListener('mousedown', (e) => { if (!e.target.closest?.('.ctx-menu')) closeMenus() }, true)
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && openMenus.length) { e.stopPropagation(); closeMenus() } }, true)
+addEventListener('blur', closeMenus)
+
+// form asks for some values in a box and resolves to them, or to null when
+// cancelled. fields are { key, label, value, type, placeholder, options,
+// hint }; type is text, password, number or select.
+export function form(title, fields, { ok = t('OK'), text = '' } = {}) {
+  return new Promise(resolve => {
+    const root = document.getElementById('modal-root')
+    const inputs = {}
+    const done = (v) => { back.remove(); document.removeEventListener('keydown', key, true); resolve(v) }
+    const submit = () => {
+      const out = {}
+      for (const f of fields) out[f.key] = f.type === 'number' ? Number(inputs[f.key].value || 0) : inputs[f.key].value
+      done(out)
+    }
+    const key = (e) => {
+      if (e.key === 'Escape') { e.stopPropagation(); done(null) }
+      if (e.key === 'Enter' && e.target.tagName !== 'TEXTAREA') { e.preventDefault(); submit() }
+    }
+    const body = el('div', { class: 'form' })
+    for (const f of fields) {
+      let input
+      if (f.type === 'select') {
+        input = el('select', { class: 'field' }, ...(f.options || []).map(o => {
+          const [v, l] = Array.isArray(o) ? o : [o, o]
+          const opt = el('option', { value: v }, l)
+          if (v === (f.value ?? '')) opt.selected = true
+          return opt
+        }))
+      } else {
+        input = el('input', { class: 'field', type: f.type || 'text', placeholder: f.placeholder || '', autocomplete: 'off', spellcheck: 'false' })
+        input.value = f.value ?? ''
+      }
+      inputs[f.key] = input
+      body.append(el('label', { class: 'form-row' }, el('span', { class: 'form-label' }, f.label), input, f.hint ? el('span', { class: 'form-hint' }, f.hint) : null))
+    }
+    const row = el('div', { class: 'row' },
+      el('button', { class: 'plain', onclick: () => done(null) }, t('Cancel')),
+      el('button', { class: 'primary', onclick: submit }, ok))
+    const back = el('div', { class: 'modal-back' }, el('div', { class: 'modal' }, el('h3', {}, title), text ? el('p', {}, text) : null, body, row))
+    root.append(back)
+    document.addEventListener('keydown', key, true)
+    const first = Object.values(inputs)[0]
+    first?.focus()
+    first?.select?.()
+  })
+}
+
+// prompt asks for one line.
+export async function prompt(title, value = '', label = '') {
+  const r = await form(title, [{ key: 'v', label, value }])
+  return r ? r.v.trim() : null
+}
+
+// confirm asks yes or no, the yes named for what it does.
+export async function confirm(title, text, yes) {
+  return (await ask(title, text, [t('Cancel'), yes])) === yes
+}
