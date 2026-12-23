@@ -9,6 +9,7 @@ import { Files } from './files.js'
 import { RemoteFiles } from './remotefiles.js'
 import { SSHView } from './sshview.js'
 import { Transfer } from './transfer.js'
+import { TOOLS } from './tools.js'
 import { startSpell, onSpellState, onSpellCount } from './spell.js'
 import { reportErrors, selfTest } from './selftest.js'
 
@@ -80,6 +81,13 @@ function drawActivity() {
     el('button', { class: 'act' + (topOn('spaces') ? ' on' : ''), title: t('Spaces'), html: icons.spaces, onclick: () => toggleView('spaces') }),
     el('button', { class: 'act' + (topOn('ssh') ? ' on' : ''), title: t('SSH'), html: icons.ssh, onclick: () => toggleView('ssh') }),
     el('button', { class: 'act' + (shown.sidebar && shown.files ? ' on' : ''), title: t('Files'), html: icons.files, onclick: () => toggleView('files') }),
+    el('div', { class: 'act-sep' }),
+    // tend's toolbar: each tool a tab of the middle, as its panel is a
+    // window of tend's terminal.
+    ...TOOLS.map(tool => el('button', {
+      class: 'act' + (activeDoc === 'tool:' + tool.id ? ' on' : ''), title: t(tool.title), html: icons[tool.icon], 'data-tool': tool.id,
+      onclick: () => openTool(tool.id),
+    })),
   )
 }
 // toggleView shows a view of the side bar, or puts it away when it is the
@@ -200,6 +208,12 @@ function spaceMenu(ws, x, y) {
       ...groups.map(g => ({ label: g, action: () => groupSpace(ws, g) })),
       ws.group ? { label: t('Out of ') + ws.group, action: () => groupSpace(ws, '') } : null,
     ] },
+    { label: t('New worktree...'), action: () => newWorktree(ws) },
+    { label: t('Open worktree'), sub: worktreeItems(ws) },
+    { label: t('Remove worktree'), action: async () => {
+      if (!await confirm(t('Remove the worktree?'), `${session.nameOf(ws)}\n\n${t('Its folder is removed, and the space with it. git refuses when there are changes that would be lost.')}`, t('Remove'))) return
+      request('worktree', { params: { op: 'remove', workspace: ws.id } }).then(() => session.refresh(), fail)
+    } },
     { label: t('Move up'), action: () => moveSpace(ws, -1) },
     { label: t('Move down'), action: () => moveSpace(ws, 1) },
     '-',
@@ -207,6 +221,36 @@ function spaceMenu(ws, x, y) {
       if (await confirm(t('Close the space?'), `${session.nameOf(ws)}\n\n${t('What runs in it is stopped.')}`, t('Close space'))) closeSpace(ws.id)
     } },
   ], x, y)
+}
+
+// The space's worktrees, as tend's terminal makes them: through the
+// server's automation, a branch named for you unless you name it.
+async function newWorktree(ws) {
+  try {
+    const { branch } = await request('worktree', { params: { op: 'name' } })
+    const name = await prompt(t('New worktree'), branch, t('Branch'))
+    if (!name) return
+    toast(t('making ') + name + '…')
+    await request('worktree', { params: { op: 'create', workspace: ws.id, branch: name } })
+    await session.refresh()
+  } catch (err) { fail(err) }
+}
+
+// worktreeItems is the submenu of the repository's worktrees, read when
+// the menu opens; an open one goes to its space.
+function worktreeItems(ws) {
+  return async () => {
+    const list = await request('worktree', { params: { op: 'list', workspace: ws.id } }).catch(err => { fail(err); return [] })
+    if (!list.length) return [{ label: t('No other worktrees'), disabled: true }]
+    return list.map(w => ({
+      label: (w.branch || baseName(w.path)) + (w.open ? ' · ' + t('open') : ''),
+      action: () => request('worktree', { params: { op: 'open', workspace: ws.id, path: w.path } }).then(async (r) => {
+        await session.refresh()
+        const id = Number(String(r?.workspace?.workspace_id || r?.workspace_id || '').replace(/^w_/, ''))
+        if (id) session.show(id)
+      }, fail),
+    }))
+  }
 }
 
 function groupMenu(g, x, y) {
@@ -455,6 +499,58 @@ function openTransfer(c) {
   openDoc({ kind: 'files', key: 'files:' + c.id, conn: c.id, name: c.name })
 }
 
+// --- tend's tools, each a tab of the middle -------------------------------------
+
+const toolViews = new Map() // key → the tool's view
+
+function openTool(id) {
+  const key = 'tool:' + id
+  // Clicking the tool in front again asks it anew, as a panel reopened does.
+  if (activeDoc === key) toolViews.get(key)?.reload()
+  openDoc({ kind: 'tool', key, tool: id })
+}
+
+// toolDeps are what the tools ask of the window: the space shown, its
+// agent, and how to open a pane or a file.
+const toolDeps = {
+  agentPane() {
+    const ws = session.space()
+    if (!ws) return null
+    const tab = session.tab(ws)
+    const here = session.panesOf(tab).main.find(p => p.agent)
+    if (here) return here
+    for (const tb of ws.tabs) for (const id of tb.panes) { const p = session.pane(id); if (p?.agent) return p }
+    return null
+  },
+  anyPane() {
+    const ws = session.space()
+    return ws ? session.pane(ws.tabs.flatMap(tb => tb.panes)[0]) : null
+  },
+  currentDir() { return session.dirOf(session.space()) },
+  openFile(path) { activeDoc = 'editor'; saveDocs(); openFile(path) },
+  showPane(id) {
+    const ws = paneSpace(id)
+    if (!ws) return
+    session.show(ws.id, ws.tabs.find(tb => tb.panes.includes(id))?.id)
+  },
+  startAgent(a) { startAgent(session.space()?.group || '', { arg: a.id }) },
+  // runInTab starts a program in a new tab of the space shown, or of a
+  // space of its own when none is: where tend's terminal runs a resume or
+  // an install.
+  async runInTab(name, pane) {
+    let ws = session.space()
+    let made = false
+    if (!ws) { const r = await call('workspace.new', { name, dir: pane.dir || '' }); ws = { id: r.workspace }; made = true }
+    const spec = { command: pane.command, agent: pane.agent, title: pane.title }
+    if (pane.dir) spec.dir = pane.dir
+    else if (!made) spec.dir = session.dirOf(ws)
+    const r = await call('tab.new', { workspace: ws.id, name, pane: spec })
+    await session.refresh()
+    session.show(ws.id, r.tab)
+    termFor(r.pane)?.focus?.()
+  },
+}
+
 // --- the tabs of the middle: the editor, ssh connections, transfers -------------
 
 // docs are the middle's tabs besides the editor's, kept across launches.
@@ -489,6 +585,8 @@ function dropDoc(key) {
   docs = docs.filter(x => x.key !== key)
   transfers.get(key)?.dispose()
   transfers.delete(key)
+  toolViews.get(key)?.dispose()
+  toolViews.delete(key)
   docBodies.get(key)?.remove()
   docBodies.delete(key)
   if (activeDoc === key) activeDoc = 'editor'
@@ -518,15 +616,18 @@ function drawDocs() {
   strip.replaceChildren(
     el('div', { class: 'dtab' + (activeDoc === 'editor' ? ' active' : ''), onclick: () => { activeDoc = 'editor'; saveDocs(); render() } },
       el('span', { html: icons.file }), el('span', {}, t('Editor'))),
-    ...docs.map(d => el('div', {
-      class: 'dtab' + (activeDoc === d.key ? ' active' : ''),
-      title: d.kind === 'files' ? t('Files (send and download)') : t('ssh connection'),
-      onclick: () => { activeDoc = d.key; saveDocs(); render(); if (d.kind === 'ssh') termFor(d.pane).focus() },
-      onauxclick: (e) => { if (e.button === 1) closeDoc(d.key) },
-    },
-    el('span', { html: d.kind === 'files' ? icons.download : icons.ssh }),
-    el('span', {}, d.kind === 'files' ? `${d.name} · ${t('files')}` : d.name),
-    el('span', { class: 'x', title: d.kind === 'ssh' ? t('Disconnect') : t('Close'), html: icons.close, onclick: (e) => { e.stopPropagation(); closeDoc(d.key) } }))),
+    ...docs.map(d => {
+      const tool = d.kind === 'tool' ? TOOLS.find(x => x.id === d.tool) : null
+      return el('div', {
+        class: 'dtab' + (activeDoc === d.key ? ' active' : ''),
+        title: tool ? t(tool.title) : d.kind === 'files' ? t('Files (send and download)') : t('ssh connection'),
+        onclick: () => { activeDoc = d.key; saveDocs(); render(); if (d.kind === 'ssh') termFor(d.pane).focus() },
+        onauxclick: (e) => { if (e.button === 1) closeDoc(d.key) },
+      },
+      el('span', { html: tool ? icons[tool.icon] : d.kind === 'files' ? icons.download : icons.ssh }),
+      el('span', {}, tool ? t(tool.title) : d.kind === 'files' ? `${d.name} · ${t('files')}` : d.name),
+      el('span', { class: 'x', title: d.kind === 'ssh' ? t('Disconnect') : t('Close'), html: icons.close, onclick: (e) => { e.stopPropagation(); closeDoc(d.key) } }))
+    }),
   )
   const onEditor = activeDoc === 'editor'
   $('#editor-pane').hidden = !onEditor
@@ -536,6 +637,10 @@ function drawDocs() {
   const d = docs.find(x => x.key === activeDoc)
   const body = docBody(d.key)
   body.hidden = false
+  if (d.kind === 'tool' && !toolViews.has(d.key)) {
+    const tool = TOOLS.find(x => x.id === d.tool)
+    if (tool) toolViews.set(d.key, new tool.make(body, toolDeps))
+  }
   if (d.kind === 'files' && !transfers.has(d.key)) {
     const c = sshView.find(d.conn)
     if (c) transfers.set(d.key, new Transfer(body, c))

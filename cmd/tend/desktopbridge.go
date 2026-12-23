@@ -391,6 +391,20 @@ func (b *desktopBridge) handle(req desktopRequest) (any, error) {
 		return desktopSSHList()
 	case "ssh-command":
 		return desktopSSHCommand(req.ID)
+	case "errors":
+		return desktopErrors(req.Params)
+	case "tickets":
+		return desktopTickets(req.Params)
+	case "worktree":
+		return b.desktopWorktree(req.Params)
+	case "git":
+		return desktopGit(req.Params)
+	case "ci":
+		return desktopCI(req.Params)
+	case "resume-command":
+		return desktopResume(req.Params)
+	case "install-command":
+		return b.desktopInstall(req.ID)
 	case "agents":
 		return b.desktopAgents()
 	case "agent-command":

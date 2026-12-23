@@ -111,6 +111,41 @@ export async function selfTest({ session, terms, newTerminal, newSpace, toggleVi
     log(`space menu: items=${items.length} [${items.join('|')}] renamed=${session.space()?.name === 'renamed by the menu'}`)
   }
 
+  // tend's tools: each opens as a tab of the middle and shows what tend's
+  // panel would — or says, in its status line, why it cannot.
+  // In a space of the sample's folder, a git repository with a change.
+  {
+    const id = await newSpace(dir)
+    if (id) { session.show(id); await until(() => session.dirOf() === dir, 5000) }
+    log(`tools space: dir=${session.dirOf()}`)
+  }
+  for (const id of ['agents', 'sessions', 'git', 'ci', 'github', 'errors', 'tickets', 'context', 'browser']) {
+    document.querySelector(`#activity [data-tool="${id}"]`)?.click()
+    const body = () => [...document.querySelectorAll('#doc-pane .doc-body')].find(b => !b.hidden)
+    const settled = () => { const b = body(); return b && (b.querySelector('.tool-list .tool-row, .tool-list .files-empty, .tool-list .tool-md') || b.querySelector('.tool-status')?.textContent.trim()) && !/…$/.test(b.querySelector('.tool-status')?.textContent || '') }
+    await until(settled, id === 'agents' || id === 'ci' || id === 'github' ? 20000 : 8000)
+    const b = body()
+    const rows = b ? b.querySelectorAll('.tool-row').length : -1
+    log(`tool ${id}: shown=${!!b?.querySelector('.tool-pane')} tab=${docs().some(d => d.key === 'tool:' + id)} rows=${rows} status=${JSON.stringify(b?.querySelector('.tool-status')?.textContent || '')} list=${JSON.stringify(b?.querySelector('.tool-list')?.textContent?.slice(0, 100) || '')}`)
+  }
+  // git through the window: a change listed, its diff shown.
+  {
+    document.querySelector('#activity [data-tool="git"]')?.click()
+    const b = [...document.querySelectorAll('#doc-pane .doc-body')].find(x => !x.hidden)
+    const row = [...b.querySelectorAll('.tool-row')].find(r => r.textContent.includes('notes.md'))
+    row?.click()
+    const diffed = await until(() => b.querySelector('.tool-pre.diff .add'), 5000)
+    log(`git: branch=${JSON.stringify(b.querySelector('.tool-bar button.plain')?.textContent)} changed=${!!row} diff=${!!diffed}`)
+    // Staged through the window, then committed: nothing left changed.
+    row?.querySelector('button.tool')?.click()
+    const staged = await until(() => [...b.querySelectorAll('.tool-row')].some(r => r.textContent.includes('notes.md') && r.querySelector('button[title="Tirar do stage"], button[title="Unstage"]')), 5000)
+    const msg = b.querySelector('.git-commit textarea')
+    if (msg) { msg.value = 'from the window'; b.querySelector('.git-commit .primary').click() }
+    const committed = await until(() => !b.querySelector('.tool-list').textContent.includes('notes.md'), 5000)
+    log(`git: staged=${!!staged} committed=${!!committed}`)
+  }
+  document.querySelector('#doc-tabs .dtab')?.click()
+
   const ed = await getEditor()
   for (const f of ['code.go', 'notes.md', 'table.csv', 'query.sql', 'image.png', 'doc.pdf', 'page.html', 'blob.bin']) {
     const tab = await ed.open(dir + '/' + f)

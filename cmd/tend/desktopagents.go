@@ -1,7 +1,10 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
+
+	"github.com/auth-com-br/tend/internal/agent"
 
 	"github.com/auth-com-br/tend/internal/config"
 	"github.com/auth-com-br/tend/internal/proto"
@@ -80,4 +83,46 @@ func (b *desktopBridge) desktopAgentCommand(arg string) (any, error) {
 	}
 	name, command := agentPaneCommand(agent, account)
 	return map[string]any{"name": name, "command": command, "agent": agent.ID}, nil
+}
+
+// desktopResume is the pane that resumes a conversation, as the sessions
+// list's resumeSession starts it, and the command that would, for one held
+// in a folder this machine cannot start in.
+func desktopResume(raw json.RawMessage) (any, error) {
+	var a struct {
+		Agent string `json:"agent"`
+		ID    string `json:"id"`
+		Dir   string `json:"dir"`
+	}
+	if err := json.Unmarshal(raw, &a); err != nil {
+		return nil, err
+	}
+	argv, ok := agent.Resume(agent.PersistedSession{
+		Source: "tend:" + a.Agent, Agent: a.Agent, Session: agent.SessionRef{ID: a.ID},
+	})
+	if !ok {
+		return nil, fmt.Errorf("tend does not know how to resume a %s session", a.Agent)
+	}
+	return map[string]any{
+		"command": append([]string{"/bin/sh", "-c", resumeScript, "tend-resume"}, argv...),
+		"typed":   "cd " + shellQuote(a.Dir) + " && " + shellJoin(argv),
+	}, nil
+}
+
+// desktopInstall is the pane that installs an agent, as the agent
+// manager's installAgent runs it.
+func (b *desktopBridge) desktopInstall(id string) (any, error) {
+	list, err := b.desktopCatalog()
+	if err != nil {
+		return nil, err
+	}
+	for _, a := range list {
+		if a.ID == id {
+			if a.InstallCommand == "" {
+				return nil, fmt.Errorf("%s cannot be installed from here", a.Name)
+			}
+			return map[string]any{"command": []string{"/bin/sh", "-c", installScript, "tend-install", a.InstallCommand, a.Name}, "name": "install " + a.ID}, nil
+		}
+	}
+	return nil, fmt.Errorf("no agent %q", id)
 }

@@ -79,6 +79,17 @@ export function humanSize(n) {
 export const isMac = () => document.body.classList.contains('mac')
 export { t }
 
+// openSub opens an item's submenu beside it. A sub that is a function is
+// asked when it opens — the worktrees of a repository are read then — and
+// a menu already gone by the time it answers is not opened.
+async function openSub(it, row, depth) {
+  const items = typeof it.sub === 'function' ? await it.sub() : it.sub
+  if (!row.isConnected || !items) return
+  while (openMenus.length > depth + 1) openMenus.pop().remove()
+  const r = row.getBoundingClientRect()
+  menu(items, r.right - 2, r.top, depth + 1)
+}
+
 // menu shows a context menu at a point. items are { label, action, sub,
 // danger, disabled } or '-' for a rule; sub is a list of its own, opened
 // beside. A menu acts on what it was opened on, as tend's does
@@ -96,13 +107,13 @@ export function menu(items, x, y, depth = 0) {
       onclick: (e) => {
         e.stopPropagation()
         if (it.disabled) return
-        if (it.sub) { const r = row.getBoundingClientRect(); menu(it.sub, r.right - 2, r.top, depth + 1); return }
+        if (it.sub) { openSub(it, row, depth); return }
         closeMenus()
         it.action?.()
       },
       onmouseenter: () => {
         while (openMenus.length > depth + 1) openMenus.pop().remove()
-        if (it.sub && !it.disabled) { const r = row.getBoundingClientRect(); menu(it.sub, r.right - 2, r.top, depth + 1) }
+        if (it.sub && !it.disabled) openSub(it, row, depth)
       },
     }, el('span', {}, it.label), it.sub ? el('span', { class: 'ctx-arrow' }, '›') : null)
     box.append(row)

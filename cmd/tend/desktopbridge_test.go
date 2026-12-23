@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -612,5 +614,241 @@ func TestTheWindowKeepsTheSSHConnectionsAsTheTerminalDoes(t *testing.T) {
 	}
 	if _, ok := s.Find(copied.ID); ok || slices.Contains(s.Groups(), "live") {
 		t.Fatalf("deleted ones are still there: %+v", s)
+	}
+}
+
+// TestTheWindowsGitViewDoesWhatTheFilesPanelDoes: the window's Git view
+// lists a repository's changes, shows a diff, stages, commits and lists the
+// branches through the files panel's own code. If it regresses, the window
+// says something about a repository the panel does not.
+func TestTheWindowsGitViewDoesWhatTheFilesPanelDoes(t *testing.T) {
+	repo := t.TempDir()
+	git := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", repo}, args...)...)
+		cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	git("init", "-q", "-b", "main")
+	if err := os.WriteFile(filepath.Join(repo, "a.txt"), []byte("one\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git("add", "a.txt")
+	git("commit", "-q", "-m", "first")
+	if err := os.WriteFile(filepath.Join(repo, "a.txt"), []byte("two\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	p := startDesktopBridge(t, "dsk8")
+	ask := func(params map[string]any) json.RawMessage {
+		return p.askRaw(t, map[string]any{"method": "git", "params": params})
+	}
+	var v struct {
+		Branch  string `json:"branch"`
+		Changes []struct {
+			Path     string `json:"path"`
+			Staged   bool   `json:"staged"`
+			Unstaged bool   `json:"unstaged"`
+		} `json:"changes"`
+	}
+	_ = json.Unmarshal(ask(map[string]any{"op": "status", "dir": repo}), &v)
+	if v.Branch != "main" || len(v.Changes) != 1 || v.Changes[0].Path != "a.txt" || !v.Changes[0].Unstaged {
+		t.Fatalf("status = %+v", v)
+	}
+	var d struct{ Diff string }
+	_ = json.Unmarshal(ask(map[string]any{"op": "diff", "dir": repo, "path": "a.txt"}), &d)
+	if !strings.Contains(d.Diff, "-one") || !strings.Contains(d.Diff, "+two") {
+		t.Fatalf("diff = %q", d.Diff)
+	}
+	ask(map[string]any{"op": "stage", "dir": repo, "path": "a.txt"})
+	_ = json.Unmarshal(ask(map[string]any{"op": "status", "dir": repo}), &v)
+	if len(v.Changes) != 1 || !v.Changes[0].Staged {
+		t.Fatalf("after staging, %+v", v)
+	}
+	ask(map[string]any{"op": "commit", "dir": repo, "message": "second"})
+	_ = json.Unmarshal(ask(map[string]any{"op": "status", "dir": repo}), &v)
+	if len(v.Changes) != 0 {
+		t.Fatalf("after the commit, %+v", v)
+	}
+	var log []struct{ Subject string }
+	_ = json.Unmarshal(ask(map[string]any{"op": "log", "dir": repo}), &log)
+	if len(log) != 2 || log[0].Subject != "second" {
+		t.Fatalf("log = %+v", log)
+	}
+	ask(map[string]any{"op": "switch", "dir": repo, "branch": "feature", "new": true})
+	var branches []struct {
+		Name    string
+		Current bool
+	}
+	_ = json.Unmarshal(ask(map[string]any{"op": "branches", "dir": repo}), &branches)
+	current := ""
+	for _, b := range branches {
+		if b.Current {
+			current = b.Name
+		}
+	}
+	if len(branches) != 2 || current != "feature" {
+		t.Fatalf("branches = %+v", branches)
+	}
+
+	// A repository not on GitHub has no CI, and says so.
+	raw, _ := json.Marshal(map[string]any{"method": "ci", "params": map[string]any{"op": "runs", "dir": repo}})
+	desktopSeq++
+	id := desktopSeq
+	ch := make(chan []byte, 1)
+	p.mu.Lock()
+	p.answer[id] = ch
+	p.mu.Unlock()
+	if err := p.send(frameRequest, id, raw); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case reply := <-ch:
+		if !strings.Contains(string(reply), "error") {
+			t.Fatalf("the CI of a repository with no GitHub answered %s", reply)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("no answer about the CI")
+	}
+
+	// Resuming a conversation runs the agent's own resume.
+	var r struct {
+		Command []string `json:"command"`
+		Typed   string   `json:"typed"`
+	}
+	_ = json.Unmarshal(p.askRaw(t, map[string]any{"method": "resume-command", "params": map[string]any{"agent": "claude", "id": "abc-123", "dir": "/tmp/x"}}), &r)
+	if len(r.Command) == 0 || !strings.Contains(strings.Join(r.Command, " "), "abc-123") || !strings.HasPrefix(r.Typed, "cd ") {
+		t.Fatalf("resume = %+v", r)
+	}
+}
+
+// TestTheWindowReadsTheMonitorTheTerminalIsConnectedTo: the window's Errors
+// view lists a GlitchTip server's errors with the token tend's settings
+// keep, reads one's latest event with the prompt that hands it to an
+// agent, and marks it resolved. If it regresses, the window shows nothing
+// of a server the terminal panel is connected to.
+func TestTheWindowReadsTheMonitorTheTerminalIsConnectedTo(t *testing.T) {
+	var resolved []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer good" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		switch p := r.URL.Path; {
+		case p == "/api/0/organizations/":
+			_, _ = io.WriteString(w, `[{"slug":"shop","name":"Shop"}]`)
+		case p == "/api/0/organizations/shop/projects/":
+			_, _ = io.WriteString(w, `[{"slug":"api","name":"api","platform":"node"}]`)
+		case p == "/api/0/organizations/shop/issues/":
+			_, _ = io.WriteString(w, `[{"id":"75","shortId":"API-26","title":"KnexTimeoutError: pool full","level":"error","status":"unresolved","count":"3","lastSeen":"2026-08-09T12:00:00Z","project":{"slug":"api"}}]`)
+		case p == "/api/0/issues/75/events/latest/":
+			_, _ = io.WriteString(w, `{"eventID":"e1","title":"KnexTimeoutError","platform":"node","entries":[{"type":"exception","data":{"values":[{"type":"KnexTimeoutError","value":"pool full","stacktrace":{"frames":[{"absPath":"/app/src/Score.js","lineNo":144,"function":"complement","inApp":true}]}}]}}]}`)
+		case p == "/api/0/issues/75/" && r.Method == http.MethodPut:
+			var body map[string]string
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			resolved = append(resolved, body["status"])
+			_, _ = io.WriteString(w, `{}`)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+	settings := filepath.Join(t.TempDir(), "config.toml")
+	if err := os.WriteFile(settings, []byte("[errors.sources.shop]\nurl = \""+srv.URL+"\"\ntoken = \"good\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TEND_CONFIG", settings)
+	p := startDesktopBridge(t, "dsk9")
+	ask := func(params map[string]any) json.RawMessage {
+		return p.askRaw(t, map[string]any{"method": "errors", "params": params})
+	}
+	var sources struct{ Sources []string }
+	_ = json.Unmarshal(ask(map[string]any{"op": "sources"}), &sources)
+	if len(sources.Sources) != 1 || sources.Sources[0] != "shop" {
+		t.Fatalf("sources = %+v", sources)
+	}
+	var issues []struct{ ID, ShortID, Org, Title string }
+	_ = json.Unmarshal(ask(map[string]any{"op": "issues", "source": "shop"}), &issues)
+	if len(issues) != 1 || issues[0].ShortID != "API-26" || issues[0].Org != "shop" {
+		t.Fatalf("issues = %+v", issues)
+	}
+	issue, _ := json.Marshal(issues[0])
+	var latest struct{ Prompt string }
+	_ = json.Unmarshal(ask(map[string]any{"op": "latest", "source": "shop", "org": "shop", "issue": "75", "body": string(issue)}), &latest)
+	if !strings.Contains(latest.Prompt, "Score.js") {
+		t.Fatalf("the prompt for an agent = %q", latest.Prompt)
+	}
+	ask(map[string]any{"op": "status", "source": "shop", "org": "shop", "issue": "75", "status": "resolved"})
+	if len(resolved) != 1 || resolved[0] != "resolved" {
+		t.Fatalf("resolved = %v", resolved)
+	}
+}
+
+// TestTheWindowMakesAndRemovesASpacesWorktree: the space's menu makes a
+// worktree of its repository, lists it, and removes it, through the same
+// automation the terminal's menu uses. If it regresses, the window's
+// worktree items do nothing, or something other than the terminal's.
+func TestTheWindowMakesAndRemovesASpacesWorktree(t *testing.T) {
+	repo := t.TempDir()
+	for _, args := range [][]string{{"init", "-q", "-b", "main"}, {"commit", "-q", "--allow-empty", "-m", "first"}} {
+		cmd := exec.Command("git", append([]string{"-C", repo}, args...)...)
+		cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	p := startDesktopBridge(t, "dsk10")
+	var ws struct {
+		Workspace uint64 `json:"workspace"`
+	}
+	p.call(t, "workspace.new", map[string]any{"name": "repo", "dir": repo}, &ws)
+	ask := func(params map[string]any) json.RawMessage {
+		params["workspace"] = ws.Workspace
+		return p.askRaw(t, map[string]any{"method": "worktree", "params": params})
+	}
+	var name struct{ Branch string }
+	_ = json.Unmarshal(ask(map[string]any{"op": "name"}), &name)
+	if name.Branch == "" {
+		t.Fatal("no branch name offered")
+	}
+	ask(map[string]any{"op": "create", "branch": name.Branch})
+	var list []struct {
+		Branch string
+		Path   string
+		Open   bool
+	}
+	_ = json.Unmarshal(ask(map[string]any{"op": "list"}), &list)
+	var made string
+	for _, w := range list {
+		if w.Branch == name.Branch {
+			made = w.Path
+			if !w.Open {
+				t.Errorf("the worktree made is not open in a space: %+v", w)
+			}
+		}
+	}
+	if made == "" {
+		t.Fatalf("the worktree %s is not listed: %+v", name.Branch, list)
+	}
+	var snap struct {
+		Workspaces []struct {
+			ID  uint64 `json:"id"`
+			Dir string `json:"dir"`
+		} `json:"workspaces"`
+	}
+	p.call(t, "session.snapshot", map[string]any{}, &snap)
+	var wtSpace uint64
+	for _, w := range snap.Workspaces {
+		if w.ID != ws.Workspace {
+			wtSpace = w.ID
+		}
+	}
+	if wtSpace == 0 {
+		t.Fatalf("no space for the worktree: %+v", snap)
+	}
+	p.askRaw(t, map[string]any{"method": "worktree", "params": map[string]any{"op": "remove", "workspace": wtSpace}})
+	if _, err := os.Stat(made); !os.IsNotExist(err) {
+		t.Fatalf("the worktree's folder is still there: %v", err)
 	}
 }

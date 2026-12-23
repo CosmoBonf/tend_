@@ -131,6 +131,24 @@ tend desktop (Wails: Go + the system's web view)
   arrows (F5), and a queue with each copy's progress. The server side is
   `explorer.SSH`, as the remote files panel's: listing, `Fetch`, `Put`,
   and its new folder, rename and delete (`ssh-op`).
+- **tend's toolbar is the activity bar's lower half**: Agents, Conversations,
+  GitHub, CI, Git, Errors, Tickets, Browser and Context, each a tab of the
+  middle (`tools.js`). Each asks what tend's own panel asks, so the window
+  and the terminal never disagree about a project: the server's methods
+  (`agents.catalog`, `agent_sessions.*`, `github.*`, `context.*`,
+  `browser.open`), the files panel's git and CI code through the bridge
+  (`git`, `ci`, from `explorer/desktopapi.go`), and the trackers' clients
+  (`errors`, `tickets`) with the accounts tend's settings keep and their
+  tokens from the system keyring. Connecting a new error server or tracker
+  account is left to the terminal's panels, which check the token and write
+  the keyring; the window lists what is connected. "To the agent" is tend's:
+  the text goes into the context and is typed into the agent's pane from
+  there, inert, for the person to read and send. A conversation is resumed
+  in a new tab with the command tend's list runs (`resume-command`), and an
+  agent installed in one (`install-command`).
+- **Worktrees** are in the space's menu, as in tend's: new (with a branch
+  name offered), open, and remove, through the server's automation
+  (`worktree`), the one implementation of them.
 - **Saving** sends the modification time the file was read at; a file changed
   on disk since — by an agent — is not written over, and the window asks.
   Times travel as strings: JavaScript holds 53 bits, and a time in
