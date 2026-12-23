@@ -109,7 +109,7 @@ export class Editor {
     })
     this.ed.onDidChangeCursorPosition(() => this.status())
     this.ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => this.save())
-    this.empty.innerHTML = `<div><div style="font-size:15px;color:var(--text-2);margin-bottom:6px">${t('No file open')}</div>${isMac() ? t('Choose a file in tend\'s files panel, or open one with ⌘O.') : t('Choose a file in tend\'s files panel, or open one with Ctrl+O.')}</div>`
+    this.empty.innerHTML = `<div><div style="font-size:15px;color:var(--text-2);margin-bottom:6px">${t('No file open')}</div>${isMac() ? t('Choose a file on the left, or open one with ⌘O.') : t('Choose a file on the left, or open one with Ctrl+O.')}</div>`
     setInterval(() => this.poll(), 2000)
   }
 

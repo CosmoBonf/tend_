@@ -42,6 +42,17 @@ const pt = {
   'logs-hint': 'Rode um comando — o seu servidor, o seu app — e a saída aparece aqui, com erros e avisos marcados. Roda onde o tend roda, na pasta que você escolher.',
   'Open file…': 'Abrir arquivo…', 'opened by the agent': 'aberto pelo agente', 'changed': 'alterado',
   'Expression': 'Expressão',
+  'New space': 'Novo espaço', 'Side bar': 'Barra lateral', 'Agent': 'Agente', 'Files': 'Arquivos', 'Spaces': 'Espaços', 'SPACES': 'ESPAÇOS',
+  'Collapse all': 'Recolher tudo', 'No folder for this space': 'Este espaço não tem pasta', 'No spaces yet': 'Nenhum espaço ainda',
+  'working': 'trabalhando', 'waiting for you': 'esperando você', 'idle': 'parado', 'done': 'terminou', 'blocked': 'esperando você',
+  'pane': 'painel', 'tab': 'aba', 'Nothing runs in this tab.': 'Nada roda nesta aba.', 'Log': 'Log', 'Hide': 'Esconder',
+  'No terminal in this tab. + opens one.': 'Nenhum terminal nesta aba. O + abre um.',
+  'No pane in this tab to open a terminal beside.': 'Esta aba não tem painel para abrir um terminal ao lado.',
+  'Reconnecting…': 'Reconectando…',
+  'tend\'s server went away for a moment — an update, most likely. The window comes back by itself.': 'O servidor do tend saiu por um instante — provavelmente uma atualização. A janela volta sozinha.',
+  'The window lost the session. It goes on in its server: reopen it here.': 'A janela perdeu a sessão. Ela continua no servidor: abra de novo aqui.',
+  'Choose a file on the left, or open one with ⌘O.': 'Escolha um arquivo à esquerda, ou abra um com ⌘O.',
+  'Choose a file on the left, or open one with Ctrl+O.': 'Escolha um arquivo à esquerda, ou abra um com Ctrl+O.',
 }
 
 let lang = 'en'

@@ -23,7 +23,6 @@ import (
 // The frames `tend desktop-bridge` speaks; see cmd/tend/desktopbridge.go.
 const (
 	frameInput   = 'i'
-	frameResize  = 'r'
 	frameRequest = 'q'
 	frameOutput  = 'o'
 	frameAnswer  = 'a'
@@ -43,7 +42,13 @@ type bridge struct {
 	pmu     sync.Mutex
 	pending map[uint32]chan answer
 
-	out chan []byte
+	out chan paneScreen
+}
+
+// paneScreen is one pane's screen, as the bridge sends it: whole.
+type paneScreen struct {
+	pane uint32
+	data []byte
 }
 
 type answer struct {
@@ -51,8 +56,8 @@ type answer struct {
 	Error  string          `json:"error"`
 }
 
-func startBridge(ctx context.Context, session string, cols, rows int) (*bridge, error) {
-	cmd, err := bridgeCommand(session, cols, rows)
+func startBridge(ctx context.Context, session string) (*bridge, error) {
+	cmd, err := bridgeCommand(session)
 	if err != nil {
 		return nil, err
 	}
@@ -71,7 +76,7 @@ func startBridge(ctx context.Context, session string, cols, rows int) (*bridge, 
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("starting tend: %w", err)
 	}
-	b := &bridge{ctx: ctx, cmd: cmd, in: in, pending: map[uint32]chan answer{}, out: make(chan []byte, 256)}
+	b := &bridge{ctx: ctx, cmd: cmd, in: in, pending: map[uint32]chan answer{}, out: make(chan paneScreen, 256)}
 	go b.flushOutput()
 	go b.readFrames(stdout)
 	go func() {
@@ -85,46 +90,57 @@ func startBridge(ctx context.Context, session string, cols, rows int) (*bridge, 
 	return b, nil
 }
 
-// flushOutput hands the terminal's output to the page at most every few
-// milliseconds: an agent redrawing sends hundreds of small writes a second,
-// and an event apiece would cost more than drawing them.
+// flushOutput hands the panes' screens to the page at most every few
+// milliseconds, the last of each pane only: a screen is whole, so one that
+// a newer replaced before it was drawn need not be drawn at all, and an
+// agent redrawing many times a second costs the page one screen a frame.
 func (b *bridge) flushOutput() {
-	var buf []byte
+	latest := map[uint32][]byte{}
 	timer := time.NewTimer(time.Hour)
 	timer.Stop()
 	armed := false
+	emit := func() {
+		if len(latest) == 0 {
+			return
+		}
+		out := make(map[string]string, len(latest))
+		for pane, data := range latest {
+			out[strconv.FormatUint(uint64(pane), 10)] = base64.StdEncoding.EncodeToString(data)
+		}
+		clear(latest)
+		wruntime.EventsEmit(b.ctx, "panes", out)
+	}
 	for {
 		select {
-		case chunk, ok := <-b.out:
+		case s, ok := <-b.out:
 			if !ok {
-				if len(buf) > 0 {
-					wruntime.EventsEmit(b.ctx, "term", base64.StdEncoding.EncodeToString(buf))
-				}
+				emit()
 				return
 			}
-			buf = append(buf, chunk...)
-			if len(buf) > 256<<10 {
-				wruntime.EventsEmit(b.ctx, "term", base64.StdEncoding.EncodeToString(buf))
-				buf = buf[:0]
-				continue
-			}
+			latest[s.pane] = s.data
 			if !armed {
-				timer.Reset(4 * time.Millisecond)
+				timer.Reset(8 * time.Millisecond)
 				armed = true
 			}
 		case <-timer.C:
 			armed = false
-			if len(buf) > 0 {
-				wruntime.EventsEmit(b.ctx, "term", base64.StdEncoding.EncodeToString(buf))
-				buf = buf[:0]
-			}
+			emit()
 		}
 	}
 }
 
 // desktopMagic comes before the bridge's first frame; what comes before it
 // is a login shell's chatter, and is passed on as the bridge's stderr is.
-const desktopMagic = "\x00tend-desktop-1\n"
+const desktopMagic = "\x00tend-desktop-" + desktopProtocol + "\n"
+
+// desktopProtocol is the version of what the window and the bridge say;
+// see cmd/tend/desktopbridge.go.
+const desktopProtocol = "2"
+
+// oldDesktopMagic is the first desktop's bridge, which drew tend's whole
+// client: inside WSL there is no other tend to fall back on, and the person
+// is told to update the one there.
+const oldDesktopMagic = "\x00tend-desktop-1\n"
 
 func (b *bridge) readFrames(r io.Reader) {
 	in := bufio.NewReaderSize(r, 256<<10)
@@ -144,6 +160,11 @@ func (b *bridge) readFrames(r io.Reader) {
 			}
 			break
 		}
+		if bytes.HasSuffix(before, []byte(oldDesktopMagic)) {
+			wruntime.EventsEmit(b.ctx, "bridge-stderr", "the tend this window runs is older than the window: update it (tend update) and open the window again")
+			in = nil
+			break
+		}
 		if len(before) > 1<<20 {
 			in = nil
 			break
@@ -161,7 +182,7 @@ func (b *bridge) readFrames(r io.Reader) {
 		switch head[0] {
 		case frameOutput:
 			if !exited {
-				b.out <- payload
+				b.out <- paneScreen{pane: id, data: payload}
 			}
 		case frameAnswer:
 			var a answer
@@ -216,10 +237,6 @@ func (b *bridge) write(kind byte, id uint32, payload []byte) error {
 	}
 	_, err := b.in.Write(payload)
 	return err
-}
-
-func (b *bridge) resize(cols, rows int) {
-	_ = b.write(frameResize, 0, []byte(fmt.Sprintf("%d %d", cols, rows)))
 }
 
 // request asks the bridge something and waits for its answer. Reading a

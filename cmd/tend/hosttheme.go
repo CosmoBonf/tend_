@@ -71,10 +71,6 @@ func (t *tui) takeHostReports(data []byte) []byte {
 	// this runs on the goroutine that paints, so the question cannot land in
 	// the middle of a frame.
 	for _, r := range reports {
-		if r.Command != "" {
-			t.desktopCommands = append(t.desktopCommands, r.Command)
-			continue
-		}
 		if r.Focus == ui.FocusNone {
 			continue
 		}
@@ -96,7 +92,7 @@ func (t *tui) takeHostReports(data []byte) []byte {
 	t.mu.Lock()
 	changed := false
 	for _, r := range reports {
-		if r.Focus != ui.FocusNone || r.Command != "" {
+		if r.Focus != ui.FocusNone {
 			continue
 		}
 		// A scheme report is the terminal saying which it is; a background

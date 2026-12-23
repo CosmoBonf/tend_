@@ -143,7 +143,7 @@ func parseEscape(data []byte) (n int, ev any, complete bool) {
 		if f := strings.SplitN(string(data[2:end]), ";", 3); len(f) == 3 {
 			switch verb, ours := strings.CutPrefix(f[0], "tend-"); {
 			case !ours:
-			case verb == "view", verb == "edit", verb == "show", verb == "back", verb == "close", verb == "place":
+			case verb == "view", verb == "edit", verb == "show", verb == "back", verb == "close":
 				n, _ := strconv.Atoi(f[1])
 				return end + size, Retarget{Verb: verb, Path: f[2], Line: n}, true
 			}

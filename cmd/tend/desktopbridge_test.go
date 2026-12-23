@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net"
 	"os"
@@ -17,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/auth-com-br/tend/internal/explorer"
+	"github.com/auth-com-br/tend/internal/proto"
 	"github.com/auth-com-br/tend/internal/transport"
 	"github.com/auth-com-br/tend/internal/vt"
 )
@@ -25,12 +26,14 @@ import (
 // desktopPeer is the window's side of `tend desktop-bridge`, as the desktop
 // app speaks it (desktop/bridge.go).
 type desktopPeer struct {
-	in     io.WriteCloser
-	mu     sync.Mutex
-	screen *vt.Screen
-	events []map[string]any
-	answer map[uint32]chan []byte
-	exited chan string
+	in io.WriteCloser
+	mu sync.Mutex
+	// screens are the panes' screens the bridge carried, each as the window
+	// draws it.
+	screens map[uint32]*vt.Screen
+	events  []map[string]any
+	answer  map[uint32]chan []byte
+	exited  chan string
 }
 
 func startDesktopBridge(t *testing.T, session string) *desktopPeer {
@@ -38,7 +41,7 @@ func startDesktopBridge(t *testing.T, session string) *desktopPeer {
 	runtimeDir := shortDir(t)
 	t.Setenv("TEND_RUNTIME_DIR", runtimeDir)
 	bin := buildBinary(t)
-	cmd := exec.Command(bin, "desktop-bridge", "-s", session, "-cols", "100", "-rows", "30")
+	cmd := exec.Command(bin, "desktop-bridge", "-s", session)
 	cmd.Env = append(os.Environ(), "TEND_RUNTIME_DIR="+runtimeDir, "SHELL=/bin/sh")
 	in, err := cmd.StdinPipe()
 	if err != nil {
@@ -51,7 +54,7 @@ func startDesktopBridge(t *testing.T, session string) *desktopPeer {
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	p := &desktopPeer{in: in, screen: vt.NewScreen(100, 30, 0), answer: map[uint32]chan []byte{}, exited: make(chan string, 1)}
+	p := &desktopPeer{in: in, screens: map[uint32]*vt.Screen{}, answer: map[uint32]chan []byte{}, exited: make(chan string, 1)}
 	t.Cleanup(func() {
 		_ = in.Close()
 		done := make(chan struct{})
@@ -82,7 +85,10 @@ func startDesktopBridge(t *testing.T, session string) *desktopPeer {
 			p.mu.Lock()
 			switch head[0] {
 			case frameOutput:
-				_, _ = p.screen.Write(payload)
+				if p.screens[id] == nil {
+					p.screens[id] = vt.NewScreen(100, 30, 0)
+				}
+				_, _ = p.screens[id].Write(payload)
 			case frameEvent:
 				var ev map[string]any
 				_ = json.Unmarshal(payload, &ev)
@@ -125,6 +131,26 @@ var desktopSeq uint32
 
 func (p *desktopPeer) ask(t *testing.T, req map[string]any) map[string]any {
 	t.Helper()
+	var out map[string]any
+	if err := json.Unmarshal(p.askRaw(t, req), &out); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// call asks the session's server through the bridge, as the window does.
+func (p *desktopPeer) call(t *testing.T, method string, params, result any) {
+	t.Helper()
+	raw := p.askRaw(t, map[string]any{"method": "call", "call": method, "params": params})
+	if result != nil {
+		if err := json.Unmarshal(raw, result); err != nil {
+			t.Fatalf("%s: %v in %s", method, err, raw)
+		}
+	}
+}
+
+func (p *desktopPeer) askRaw(t *testing.T, req map[string]any) json.RawMessage {
+	t.Helper()
 	desktopSeq++
 	id := desktopSeq
 	ch := make(chan []byte, 1)
@@ -138,8 +164,8 @@ func (p *desktopPeer) ask(t *testing.T, req map[string]any) map[string]any {
 	select {
 	case reply := <-ch:
 		var a struct {
-			Result map[string]any `json:"result"`
-			Error  string         `json:"error"`
+			Result json.RawMessage `json:"result"`
+			Error  string          `json:"error"`
 		}
 		if err := json.Unmarshal(reply, &a); err != nil {
 			t.Fatal(err)
@@ -167,22 +193,82 @@ func (p *desktopPeer) waitFor(t *testing.T, what string, ok func() bool) {
 		if time.Now().After(deadline) {
 			p.mu.Lock()
 			defer p.mu.Unlock()
-			t.Fatalf("waited for %s; the screen:\n%s", what, screenText(p.screen))
+			var screens []string
+			for id, s := range p.screens {
+				screens = append(screens, fmt.Sprintf("pane %d:\n%s", id, screenText(s)))
+			}
+			t.Fatalf("waited for %s; the screens:\n%s", what, strings.Join(screens, "\n"))
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
 }
 
-// The window shows a session through the bridge: tend's own client on a pty,
-// carried in frames. If it regresses, tend desktop opens on a blank terminal
-// — or on another session than the one the terminal shows.
-func TestTheDesktopBridgeDrawsTheSessionAsATerminalWould(t *testing.T) {
+// screenOf is a pane's screen as the window has it, "" before any.
+func (p *desktopPeer) screenOf(pane uint64) string {
+	if s := p.screens[uint32(pane)]; s != nil {
+		return screenText(s)
+	}
+	return ""
+}
+
+// firstPane makes the session's first space, as the window does on a first
+// launch, and returns its pane.
+func (p *desktopPeer) firstPane(t *testing.T) uint64 {
+	t.Helper()
+	var ws struct{ Workspace uint64 }
+	p.call(t, "workspace.new", map[string]any{"name": "space 1"}, &ws)
+	var tab struct{ Tab, Pane uint64 }
+	p.call(t, "tab.new", map[string]any{"workspace": ws.Workspace, "name": "tab 1", "pane": map[string]any{}}, &tab)
+	return tab.Pane
+}
+
+// The window is a client of the session: it reads the session's spaces,
+// asks for the screens of the panes it shows, and what is typed in one
+// reaches that pane. If it regresses, tend desktop opens on blank terminals,
+// or what is typed in the agent's goes to another pane.
+func TestTheDesktopWindowIsAClientOfTheSession(t *testing.T) {
 	p := startDesktopBridge(t, "dsk")
-	p.waitFor(t, "the session drawn", func() bool { return strings.Contains(screenText(p.screen), "┌") })
 	if path, err := transport.SocketPath("dsk"); err != nil {
 		t.Fatal(err)
 	} else if _, err := os.Stat(path); err != nil {
 		t.Fatalf("no session server was started for the window: %v", err)
+	}
+	pane := p.firstPane(t)
+	var snap proto.SessionSnapshot
+	p.call(t, "session.snapshot", nil, &snap)
+	if len(snap.Workspaces) != 1 || len(snap.Workspaces[0].Tabs) != 1 || snap.Workspaces[0].Tabs[0].Panes[0] != pane {
+		t.Fatalf("the snapshot does not hold the space the window made: %+v", snap.Workspaces)
+	}
+	p.call(t, "pane.resize", map[string]any{"pane": pane, "cols": 100, "rows": 30}, nil)
+	p.call(t, "pane.subscribe", map[string]any{"panes": []uint64{pane}}, nil)
+	if err := p.send(frameInput, uint32(pane), []byte("echo from-the-window-$((6*7))\r")); err != nil {
+		t.Fatal(err)
+	}
+	p.waitFor(t, "what was typed, run in the pane", func() bool { return strings.Contains(p.screenOf(pane), "from-the-window-42") })
+}
+
+// A pane the window does not show sends it nothing: an agent drawing in
+// another space costs the window no work. If it regresses, every pane of
+// every space streams into the window, as tend's whole client once did.
+func TestTheDesktopWindowGetsOnlyThePanesItShows(t *testing.T) {
+	p := startDesktopBridge(t, "dsk5")
+	shown := p.firstPane(t)
+	var split struct{ Pane uint64 }
+	p.call(t, "pane.split", map[string]any{"target": shown, "direction": "rows", "pane": map[string]any{"title": "terminal"}}, &split)
+	// Each at its size, as the window's terminals tell it: a pane no client
+	// has sized has none to draw in.
+	for _, pane := range []uint64{shown, split.Pane} {
+		p.call(t, "pane.resize", map[string]any{"pane": pane, "cols": 100, "rows": 30}, nil)
+	}
+	p.call(t, "pane.subscribe", map[string]any{"panes": []uint64{shown}}, nil)
+	_ = p.send(frameInput, uint32(split.Pane), []byte("echo hidden-$((1+1))\r"))
+	_ = p.send(frameInput, uint32(shown), []byte("echo shown-$((1+1))\r"))
+	p.waitFor(t, "the shown pane's screen", func() bool { return strings.Contains(p.screenOf(shown), "shown-2") })
+	time.Sleep(300 * time.Millisecond)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.screens[uint32(split.Pane)] != nil {
+		t.Fatalf("the window was sent a pane it does not show:\n%s", p.screenOf(split.Pane))
 	}
 }
 
@@ -232,13 +318,13 @@ func TestTheDesktopBridgeSavesAndRefusesToWriteOverAChange(t *testing.T) {
 	}
 }
 
-// A file chosen in the files panel opens in the window when one shows the
-// session: the panel finds it by its own automation socket. If it
-// regresses, files open in a terminal editor in a tab beside the window's
-// editor, and an agent's changes do not appear there.
-func TestAFileChosenInThePanelOpensInTheWindow(t *testing.T) {
+// The files panels of the session find the window by its socket, and what
+// an agent changed opens in the window's editor; a file someone chooses in a
+// panel of the terminal's opens there, in the terminal. If it regresses,
+// the window and the terminal fight over the same files — two editors at
+// once, as tend 0.16 had.
+func TestAnAgentsChangeOpensInTheWindowAndAChoiceStaysInTheTerminal(t *testing.T) {
 	p := startDesktopBridge(t, "dsk3")
-	p.waitFor(t, "the session drawn", func() bool { return strings.Contains(screenText(p.screen), "┌") })
 	api, err := transport.APISocketPath("dsk3")
 	if err != nil {
 		t.Fatal(err)
@@ -255,13 +341,31 @@ func TestAFileChosenInThePanelOpensInTheWindow(t *testing.T) {
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	opener := &explorer.SessionOpener{Socket: api, Pane: "1"}
-	if err := opener.Open("/some/project/main.go", 12); err != nil {
-		t.Fatalf("opening in the window: %v", err)
+	// What a panel sends (internal/explorer/desktop.go toDesktop): a file
+	// chosen, and a file an agent changed.
+	ask := func(req map[string]any) bool {
+		conn, err := net.Dial("unix", sock)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer conn.Close()
+		raw, _ := json.Marshal(req)
+		_, _ = conn.Write(append(raw, '\n'))
+		reply, err := bufio.NewReader(conn).ReadBytes('\n')
+		if err != nil {
+			t.Fatal(err)
+		}
+		var a struct{ OK bool }
+		_ = json.Unmarshal(reply, &a)
+		return a.OK
 	}
-	p.waitFor(t, "the file handed to the window", func() bool {
+	if ask(map[string]any{"open": "/some/project/chosen.go", "line": 3, "edit": true}) {
+		t.Fatal("a file chosen in a panel of the terminal's was taken by the window")
+	}
+	ask(map[string]any{"open": "/some/project/main.go", "line": 12, "changed": true})
+	p.waitFor(t, "the change handed to the window", func() bool {
 		for _, ev := range p.events {
-			if ev["type"] == "open" && ev["path"] == "/some/project/main.go" && ev["line"] == float64(12) && ev["edit"] == true {
+			if ev["type"] == "open" && ev["path"] == "/some/project/main.go" && ev["line"] == float64(12) && ev["changed"] == true {
 				return true
 			}
 		}

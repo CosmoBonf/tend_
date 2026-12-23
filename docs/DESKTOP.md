@@ -1,8 +1,10 @@
 # tend desktop
 
-tend in a window of its own, for macOS, Linux and Windows. The session is the
-one the terminal shows — every space, pane, agent and scrollback — and beside
-it are what a terminal cannot draw:
+tend in a window of its own, for macOS, Linux and Windows, laid out as VS
+Code is: the spaces and the files on the left, the editor in the middle, the
+agent on the right, the terminals at the bottom. The session is the one the
+terminal shows — the same spaces, the same agents, still running when the
+window closes — and the window adds what a terminal cannot draw:
 
 - **an editor**, VS Code's own (Monaco), a tab per file, with a **spelling
   checker for code**: the words of comments and strings, and the parts of
@@ -40,47 +42,59 @@ restarted, and closing the window leaves it running, as detaching does.
 
 ```
 tend desktop (Wails: Go + the system's web view)
- ├─ the page: xterm.js draws the session; Monaco, the viewers, the inspector
+ ├─ the page: the layout, an xterm.js per pane shown, Monaco, the viewers,
+ │            the inspector
  ├─ Go: starts the bridge, speaks the DevTools protocol, the menu, dialogs
  └─ tend desktop-bridge   ← run where tend runs: here, or `wsl.exe` on Windows
-     ├─ tend attach, on a pty: the ordinary client, its bytes carried in frames
+     ├─ a client of the session's server, as tend's own is
      ├─ files read and written for the editor
      ├─ commands run for the Logs tab
-     └─ the desktop socket: the files panel hands it the files to open
+     └─ the desktop socket: a files panel hands it what an agent changed
 ```
 
-- **The bridge** (`cmd/tend/desktopbridge.go`) speaks frames over stdin and
-  stdout: a kind byte, an id and a length, then the payload. Output and input
-  are the terminal's bytes; requests are JSON. On Windows it is started
-  through a login shell in WSL, so its first frame follows a mark and
-  whatever a profile prints before it is not taken for one.
-- **The editor in the middle.** In the ide layout the editor is laid over
-  tend's code pane — the files to its left, the agent to its right — rather
-  than in a column beside the whole session. The client says where that
-  pane's inside is with a private OSC (`ESC ] 7717 ; code ; x,y,cols,rows`,
-  `cmd/tend/tui_desktop.go`), only under the window; `hidden` while a menu
-  or dialog of tend's is over the panes, empty when there is no code pane,
-  and the editor goes back to a column of its own. A file the window takes
-  makes the code pane, so the middle is there — as a place only: `tend view
-  -place`, or the private `tend-place` sequence to one already open, draws
-  nothing and is named after the file. It drew the file at first, and the
-  owner saw tend's viewer blink through the editor whenever it moved: two
-  editors of one file. The window waits a moment for the pane before it
-  shows the editor, which otherwise came up in a column and jumped to the
-  middle. The editor closing its last file, or put away, sends
-  `7717 ; cmd ; close-code`: the client moves the terminal and the log back
-  under the agent and closes the code pane.
+- **The window is a client of the session**, as tend's terminal client is,
+  and not a terminal running it. The bridge (`cmd/tend/desktopbridge.go`)
+  connects to the session's server and passes the page's calls through —
+  `session.snapshot`, `pane.subscribe`, `pane.resize`, `pane.split` — and
+  the server's events back. Each pane the window shows is a terminal of the
+  page's own (`paneterm.js`), sent the pane's screen whole, as the server
+  sends every client; what is typed there goes to that pane. The window
+  subscribes to the panes in view and no others, so an agent drawing in
+  another space costs it nothing.
+
+  It drew tend's whole client at first, on a pty, with its editor laid over
+  tend's code pane. Two layouts of one screen never quite agreed: switching
+  spaces blanked the agent and swapped its place with the code's, the
+  editor reopened on the right, the dividers could not be dragged, and
+  tend's own viewer showed through the editor. The layout is now the
+  window's alone.
+- **What goes where** is read from what tend names its panes
+  (`session.js` `roleOf`): a pane titled `terminal`, or the log, goes to the
+  bottom; tend's files panel and code pane are not shown, the window having
+  its own; anything else — an agent, a shell — is the work, on the right.
+  Which space and tab are shown, and the sizes of the parts, are the
+  window's own and remembered, as each client's are.
+- **A pane has one size.** The window sizes the panes it shows to its
+  terminals, and tend's terminal client, open on the same session, to its
+  layout; the last to resize wins. Coming back to the window gives them its
+  sizes again.
+- **The frames** over stdin and stdout are a kind byte, an id and a length,
+  then the payload; a pane's screen and its input carry the pane's id, and
+  requests are JSON. On Windows the bridge is started through a login shell
+  in WSL, so its first frame follows a mark and whatever a profile prints
+  before it is not taken for one. `tend desktop-bridge -protocol` says which
+  frames it speaks; a window does not run a tend that speaks others.
 - **The title bar's buttons** each open their part and close it on the next
-  click. Terminal and "+" are tend's: the window sends
-  `ESC ] 7717 ; cmd ; terminal ST` (or `new-terminal`) on the client's input,
-  which takes it out before the keys are read and does what its status bar's
-  "▴ terminal" and "+" do; the client says what the bottom shows
-  (`7717 ; bottom ; terminal`), and the button is lit while it is open.
-- **Files from the panel.** While a window shows a session the bridge listens
-  on `desktop/<session>.sock` in the runtime directory. The files panel finds
-  it from its own automation socket (`transport.DesktopSocketFor`) and hands
-  over what is chosen, and in the ide layout what an agent changes; with no
-  window, files open as before.
+  click: the side bar, the terminals at the bottom (opened with none, it
+  opens one), the agent, the inspector. "+" opens a terminal: a pane of the
+  tab, beside the agent, named `terminal` so it goes to the bottom.
+- **What an agent changed** opens in the window's editor, behind the file
+  being read. A files panel of tend's, while a window shows the session,
+  hands it over through `desktop/<session>.sock` in the runtime directory
+  (found from the panel's automation socket, `transport.DesktopSocketFor`).
+  A file someone chooses in a panel is the terminal's and opens there: when
+  both took it, the owner had two editors of one file, and closing one left
+  the other.
 - **Saving** sends the modification time the file was read at; a file changed
   on disk since — by an agent — is not written over, and the window asks.
   Times travel as strings: JavaScript holds 53 bits, and a time in
@@ -126,19 +140,23 @@ dictionary-en (spelling), and vite to bundle them.
 ## Checking it
 
 `cmd/tend/desktopbridge_test.go` drives the bridge as the window does: the
-session drawn, a save and a refused one, a file handed over by the panel, a
-command's lines. The window itself checks from a terminal:
+session's first space made and a pane typed into, only the panes shown
+sent, a save and a refused one, an agent's change handed over and a chosen
+file not, a command's lines. The window itself checks from a terminal:
 
 ```bash
 TEND_RUNTIME_DIR=/tmp/td TEND_DESKTOP_SELFTEST=/path/to/sample/files \
   desktop/build/bin/tend.app/Contents/MacOS/tend-desktop 2>&1 | grep '^page:'
 ```
 
-opens `code.go`, `notes.md`, `table.csv`, `query.sql`, `image.png`,
+makes a space if the session has none, opens a terminal at the bottom and
+types in it, goes to another space and back and checks the agent is still
+drawn on the right, drags the agent's divider, then opens `code.go`, `notes.md`, `table.csv`, `query.sql`, `image.png`,
 `doc.pdf`, `page.html` and `blob.bin` from that folder, saves one, runs a
 command in the Logs tab, inspects a page at port 9333 if there is one, and
 prints what each drew. Errors in the page always go to the window's stderr.
 
-Checked so far: the self-test on macOS (WKWebView) and on Debian 12 arm64
-(WebKitGTK, under Xvfb, with screenshots); the inspector against a real
+Checked so far: the self-test on macOS (WKWebView); the window of the first
+layout also on Debian 12 arm64 (WebKitGTK, under Xvfb, with screenshots),
+not yet the one laid out as VS Code is; the inspector against a real
 Chrome. The Windows build compiles; it has not been run on Windows.

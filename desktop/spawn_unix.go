@@ -9,20 +9,19 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
 )
 
 // bridgeCommand runs the bridge of the tend on this machine.
-func bridgeCommand(session string, cols, rows int) (*exec.Cmd, error) {
+func bridgeCommand(session string) (*exec.Cmd, error) {
 	env := loginEnv()
 	tend := findTend(env)
 	if tend == "" {
 		return nil, errors.New("tend is not installed: no tend with desktop-bridge in ~/.local/bin, on the PATH, or inside this app")
 	}
-	args := []string{"desktop-bridge", "-cols", strconv.Itoa(cols), "-rows", strconv.Itoa(rows)}
+	args := []string{"desktop-bridge"}
 	if session != "" {
 		args = append(args, "-s", session)
 	}
@@ -67,12 +66,15 @@ func findTend(env []string) string {
 	return ""
 }
 
-// knowsDesktop is whether a tend has the desktop bridge: one from before it
-// says "unknown command" and exits 2.
+// knowsDesktop is whether a tend has the bridge this window speaks to: one
+// from before the bridge says "unknown command", and one of the first
+// desktop, which drew tend's whole client, does not know -protocol. Either
+// exits 2, and the tend this app carries is used instead.
 func knowsDesktop(tend string) bool {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	return exec.CommandContext(ctx, tend, "desktop-bridge", "-h").Run() == nil
+	out, err := exec.CommandContext(ctx, tend, "desktop-bridge", "-protocol").Output()
+	return err == nil && strings.TrimSpace(string(out)) == desktopProtocol
 }
 
 var (

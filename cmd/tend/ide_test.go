@@ -3,9 +3,7 @@
 package main
 
 import (
-	"bufio"
 	"io"
-	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,7 +14,6 @@ import (
 	"github.com/auth-com-br/tend/internal/config"
 	"github.com/auth-com-br/tend/internal/proto"
 	"github.com/auth-com-br/tend/internal/pty"
-	"github.com/auth-com-br/tend/internal/transport"
 	"github.com/auth-com-br/tend/internal/vt"
 )
 
@@ -595,10 +592,9 @@ func TestTheFilesStayAsideAlone(t *testing.T) {
 
 // TestThePlusOpensMoreTerminalsSideBySide: the "+" beside the status bar's
 // terminal button opens one more terminal at the bottom, beside the other,
-// as VS Code's panel does; the button hides and shows them all, and tend
-// desktop's title bar asks for the same through its OSC. If it regresses,
-// there is only ever one terminal under the code, or the window's Terminal
-// button does nothing.
+// as VS Code's panel does; the button hides and shows them all. If it
+// regresses, there is only ever one terminal under the code, or hiding them
+// loses them.
 func TestThePlusOpensMoreTerminalsSideBySide(t *testing.T) {
 	project := gitProject(t)
 	a, _ := realIDE(t, "plus", "")
@@ -635,12 +631,11 @@ func TestThePlusOpensMoreTerminalsSideBySide(t *testing.T) {
 
 	press("▾ terminal")
 	a.waitForScreen(t, "all of them hidden", func(s string) bool { return terminals(s) == 0 && strings.Contains(bar(), "▴ terminal") })
-	// As tend desktop's Terminal button asks for it.
-	a.send(t, "\x1b]7717;cmd;terminal\x1b\\")
+	press("▴ terminal")
 	a.waitForScreen(t, "all three back", func(s string) bool { return terminals(s) == 3 && strings.Contains(s, "second-one") })
-	a.send(t, "\x1b]7717;cmd;terminal\x1b\\")
-	a.waitForScreen(t, "hidden by the window", func(s string) bool { return terminals(s) == 0 })
-	a.send(t, "\x1b]7717;cmd;new-terminal\x1b\\")
+	press("▾ terminal")
+	a.waitForScreen(t, "hidden again", func(s string) bool { return terminals(s) == 0 })
+	press(" + ")
 	a.waitForScreen(t, "a fourth, and the rest back", func(s string) bool { return terminals(s) == 4 })
 	// Each of a width: the new one halves the widest, not the last.
 	for _, line := range a.lines() {
@@ -718,126 +713,4 @@ func TestATerminalOpenBeforeTheCodeStaysSmallUnderIt(t *testing.T) {
 		}
 		return codeBottom-codeTop > 2*(termBottom-termTop) && columnIn(s, "claude") > columnIn(s, "code · kept.txt")
 	})
-}
-
-// TestTheWindowsEditorClosedTakesTheCodePaneWithIt: under tend desktop the
-// code pane is only the place the window's editor is laid over. When the
-// editor closes its last file, the window asks, and the code pane closes
-// with the terminal going back under the agent. If it regresses, the file
-// stays open a second time in tend's own viewer after the window's editor
-// closed it — two editors of one file — or the terminal fills the middle.
-func TestTheWindowsEditorClosedTakesTheCodePaneWithIt(t *testing.T) {
-	project := gitProject(t)
-	a, tend := realIDE(t, "closecode", "", "TEND_DESKTOP=1")
-	a.waitForScreen(t, "the files over the spaces", panelAside)
-	a.sendUntil(t, "cd "+project+" && echo in-project\n", "the shell in the project", func(s string) bool { return strings.Contains(s, "│in-project") })
-	a.waitForScreen(t, "the project's files", func(s string) bool { return strings.Contains(s, "  kept.txt") })
-	tend("api", "-s", "closecode", "pane.report_agent", `{"pane_id":"p_1","source":"test","agent":"claude","state":"idle"}`)
-	a.clickAt(t, columnIn(a.text(), "▴ terminal")+2, a.lineContaining(t, "▴ terminal"))
-	a.waitForScreen(t, "the terminal under the agent", func(s string) bool { return columnIn(s, " terminal ─") > 30 })
-	a.clickAt(t, 8, a.lineContaining(t, "  kept.txt"))
-	a.waitForScreen(t, "the code between the files and the agent", func(s string) bool {
-		return columnIn(s, "code · kept.txt") > 30 && columnIn(s, "┌ 1 claude") > columnIn(s, "code · kept.txt")+20
-	})
-
-	a.send(t, "\x1b]7717;cmd;close-code\x1b\\")
-	a.waitForScreen(t, "no code pane, the terminal under the agent again", func(s string) bool {
-		agent, term := columnIn(s, "┌ 1 claude"), columnIn(s, "┌ 3 terminal")
-		return !strings.Contains(s, "code · kept.txt") && agent > 30 && term-agent < 3 && agent-term < 3 &&
-			lineIn(s, "┌ 3 terminal") > lineIn(s, "┌ 1 claude")
-	})
-}
-
-// lineIn is the row of the first line of s containing want, or -1.
-func lineIn(s, want string) int {
-	for i, line := range strings.Split(s, "\n") {
-		if strings.Contains(line, want) {
-			return i
-		}
-	}
-	return -1
-}
-
-// fakeWindow answers for tend desktop's window on a session's desktop
-// socket, taking every file it is handed.
-func fakeWindow(t *testing.T, runtimeDir, session string) {
-	t.Helper()
-	sock := transport.DesktopSocketFor(filepath.Join(runtimeDir, "api", session+".sock"))
-	if err := os.MkdirAll(filepath.Dir(sock), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	l, err := net.Listen("unix", sock)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { l.Close() })
-	go func() {
-		for {
-			c, err := l.Accept()
-			if err != nil {
-				return
-			}
-			go func() {
-				defer c.Close()
-				_, _ = bufio.NewReader(c).ReadString('\n')
-				_, _ = c.Write([]byte("{\"ok\":true}\n"))
-			}()
-		}
-	}()
-}
-
-// TestUnderTheWindowTheCodePaneIsAnEmptyPlace: with tend desktop's window
-// showing the session, a file chosen opens in the window's editor, and the
-// code pane between the files and the agent is only its place — named after
-// the file, drawing nothing. If it regresses, tend's viewer draws the file
-// under the window's editor and blinks through it whenever the editor
-// moves: two editors of one file.
-func TestUnderTheWindowTheCodePaneIsAnEmptyPlace(t *testing.T) {
-	project := gitProject(t)
-	a, tend := realIDE(t, "place", "")
-	a.waitForScreen(t, "the files over the spaces", panelAside)
-	a.sendUntil(t, "cd "+project+" && echo in-project\n", "the shell in the project", func(s string) bool { return strings.Contains(s, "│in-project") })
-	a.waitForScreen(t, "the project's files", func(s string) bool { return strings.Contains(s, "  kept.txt") })
-	tend("api", "-s", "place", "pane.report_agent", `{"pane_id":"p_1","source":"test","agent":"claude","state":"idle"}`)
-	fakeWindow(t, os.Getenv("TEND_RUNTIME_DIR"), "place")
-
-	a.clickAt(t, 8, a.lineContaining(t, "  kept.txt"))
-	a.waitForScreen(t, "an empty place between the files and the agent", func(s string) bool {
-		return columnIn(s, "code · kept.txt") > 30 && columnIn(s, "┌ 1 claude") > columnIn(s, "code · kept.txt")+20
-	})
-	// Long enough for a viewer to have drawn the file, were one drawing it.
-	time.Sleep(500 * time.Millisecond)
-	if s := a.text(); strings.Contains(s, "1 one") || strings.Contains(s, "q close") {
-		t.Fatalf("the place drew the file:\n%s", s)
-	}
-	a.clickAt(t, 8, a.lineContaining(t, "  brandnew.md"))
-	a.waitForScreen(t, "the place named after the next file", func(s string) bool {
-		return strings.Contains(s, "code · brandnew.md") && !strings.Contains(s, "# new")
-	})
-}
-
-// TestUnderTheWindowAnAgentsChangeOpensInTheMiddle: with tend desktop's
-// window showing the session and no file chosen yet, an agent at work
-// changes one. The window opens it, and the code pane is made its place
-// between the files and the agent. If it regresses, the window's editor
-// goes to a column on the right, where the agent belongs — the owner found
-// the places swapped.
-func TestUnderTheWindowAnAgentsChangeOpensInTheMiddle(t *testing.T) {
-	project := gitProject(t)
-	a, tend := realIDE(t, "agentmid", "")
-	a.waitForScreen(t, "the files over the spaces", panelAside)
-	a.sendUntil(t, "cd "+project+" && echo in-project\n", "the shell in the project", func(s string) bool { return strings.Contains(s, "│in-project") })
-	a.waitForScreen(t, "the project's files", func(s string) bool { return strings.Contains(s, "  kept.txt") })
-	fakeWindow(t, os.Getenv("TEND_RUNTIME_DIR"), "agentmid")
-
-	tend("api", "-s", "agentmid", "pane.report_agent", `{"pane_id":"p_1","source":"test","agent":"claude","state":"working"}`)
-	if err := os.WriteFile(filepath.Join(project, "kept.txt"), []byte("one\nthe agent wrote this\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	a.waitForScreen(t, "the change's place between the files and the agent", func(s string) bool {
-		return columnIn(s, "┌ 3 code") > 30 && columnIn(s, "┌ 1 claude") > columnIn(s, "┌ 3 code")+20
-	})
-	if s := a.text(); strings.Contains(s, "the agent wrote this") {
-		t.Fatalf("the place drew the file the window shows:\n%s", s)
-	}
 }

@@ -61,28 +61,100 @@ body.mac #titlebar { padding-left: 84px; }
 .segmented button.on { background: linear-gradient(#2f6f94, #255c7c); color: #fff; }
 .segmented svg, .icon { width: 15px; height: 15px; flex: none; }
 
-/* --- workbench ---------------------------------------------------------- */
-#workbench { flex: 1; display: flex; min-height: 0; position: relative; }
-/* Over tend's code pane: the middle of the tab (main.js placeEditor). */
-#editor-pane.docked {
-  position: absolute; z-index: 4; flex: none !important;
-  left: var(--dleft); top: var(--dtop); width: var(--dwidth); height: var(--dheight);
-  border: 1px solid var(--border); border-radius: 3px; box-shadow: 0 0 0 1px rgba(0,0,0,.25);
-}
-#editor-pane.docked.covered { visibility: hidden; }
-#term-pane { position: relative; flex: 1 1 50%; min-width: 200px; background: var(--base); }
-#term { position: absolute; inset: 4px 2px 2px 6px; }
-#term-pane.hidden { display: none; }
-#editor-pane { flex: 1 1 50%; min-width: 260px; display: flex; flex-direction: column; background: var(--base); border-left: 1px solid var(--border); }
-#workbench.editor-only #term-pane { display: none; }
-#workbench.editor-only #split-editor { display: none; }
+/* --- workbench: VS Code's places --------------------------------------
+   activity bar | side bar (spaces, files) | editor over terminals | agent */
+#workbench { flex: 1; display: flex; min-height: 0; position: relative; background: var(--window); }
+#activity { flex: none; width: 44px; display: flex; flex-direction: column; align-items: center; gap: 2px; padding-top: 6px; background: linear-gradient(90deg, #24272b, #212427); border-right: 1px solid var(--border); }
+#activity .act { width: 36px; height: 36px; display: grid; place-items: center; border: 0; background: none; color: var(--muted); border-radius: 6px; position: relative; }
+#activity .act svg { width: 20px; height: 20px; }
+#activity .act:hover { color: var(--text); background: rgba(255,255,255,.04); }
+#activity .act.on { color: var(--text); }
+#activity .act.on::before { content: ""; position: absolute; left: -4px; top: 8px; bottom: 8px; width: 2px; border-radius: 2px; background: var(--accent); }
+
+#sidebar { flex: 0 0 260px; min-width: 160px; display: flex; flex-direction: column; background: var(--panel); min-height: 0; }
+#workbench.no-sidebar #sidebar, #workbench.no-sidebar #split-side { display: none; }
+.side-view { display: flex; flex-direction: column; min-height: 0; }
+#spaces-view { flex: 0 1 auto; max-height: 45%; border-bottom: 1px solid var(--border); }
+#files-view { flex: 1 1 auto; }
+.side-head { flex: none; height: 30px; display: flex; align-items: center; gap: 4px; padding: 0 6px 0 12px; font-size: 11px; font-weight: 600; letter-spacing: .6px; color: var(--text-2); }
+.side-head .grow { flex: 1; }
+.side-tools { display: flex; gap: 2px; }
+.tool { width: 24px; height: 22px; display: grid; place-items: center; border: 0; border-radius: 4px; background: none; color: var(--text-2); }
+.tool:hover { background: var(--raised); color: var(--text); }
+.tool svg { width: 15px; height: 15px; }
+.side-list { flex: 1; overflow: auto; padding-bottom: 6px; }
+.files-empty { padding: 10px 14px; color: var(--muted); font-size: 12px; }
+
+.space-group { padding: 8px 12px 2px; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .4px; }
+.space-row { display: flex; align-items: center; gap: 8px; height: 26px; padding: 0 10px 0 12px; cursor: default; color: var(--text-2); }
+.space-row.grouped { padding-left: 20px; }
+.space-row:hover { background: rgba(255,255,255,.04); color: var(--text); }
+.space-row.selected { background: var(--accent-bg); color: var(--text); box-shadow: inset 2px 0 0 var(--accent); }
+.space-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.space-branch { color: var(--muted); font-size: 11px; white-space: nowrap; max-width: 45%; overflow: hidden; text-overflow: ellipsis; }
+
+/* What an agent is doing: tend's own words for it, in colour. */
+.state-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: transparent; border: 1px solid #555b61; }
+.state-dot.working { background: var(--accent); border-color: var(--accent); animation: pulse 1.2s ease-in-out infinite; }
+.state-dot.blocked { background: var(--orange); border-color: var(--orange); }
+.state-dot.done { background: var(--green); border-color: var(--green); }
+.state-dot.idle { background: #6b7177; border-color: #6b7177; }
+@keyframes pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .state-dot.working { animation: none; } }
+
+.file-row { display: flex; align-items: center; gap: 4px; height: 22px; padding-right: 8px; cursor: default; color: var(--text-2); white-space: nowrap; }
+.file-row:hover { background: rgba(255,255,255,.04); color: var(--text); }
+.file-row.selected { background: var(--accent-bg); color: var(--text); }
+.file-row .twisty { width: 12px; flex: none; color: var(--muted); font-size: 10px; text-align: center; }
+.file-row .file-icon { display: grid; place-items: center; color: var(--muted); }
+.file-row.dir .file-icon { color: #c9a26b; }
+.file-row .file-icon svg { width: 14px; height: 14px; }
+.file-name { overflow: hidden; text-overflow: ellipsis; }
+
+#center { flex: 1 1 auto; min-width: 280px; display: flex; flex-direction: column; min-height: 0; }
+#editor-pane { flex: 1 1 auto; min-height: 120px; display: flex; flex-direction: column; background: var(--base); }
+#panel { flex: 0 0 240px; min-height: 80px; display: flex; flex-direction: column; background: var(--base); }
+#workbench.no-panel #panel, #workbench.no-panel #split-panel { display: none; }
+.panel-tabs { flex: none; display: flex; align-items: center; gap: 2px; height: 30px; padding: 0 6px; background: var(--panel); border-bottom: 1px solid var(--border); }
+.panel-tabs .grow { flex: 1; }
+.ptab { display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 6px 0 10px; border-radius: 4px; color: var(--text-2); cursor: default; white-space: nowrap; }
+.ptab svg { width: 13px; height: 13px; }
+.ptab:hover { color: var(--text); background: rgba(255,255,255,.04); }
+.ptab.active { color: var(--text); background: var(--base); box-shadow: inset 0 -2px 0 var(--accent); }
+.ptab .x { display: grid; place-items: center; width: 16px; height: 16px; border-radius: 3px; opacity: 0; }
+.ptab:hover .x, .ptab.active .x { opacity: .7; }
+.ptab .x:hover { opacity: 1; background: var(--raised); }
+#panel-body { flex: 1; position: relative; min-height: 0; }
+
+#agent-pane { flex: 0 0 520px; min-width: 260px; display: flex; flex-direction: column; background: var(--base); }
+#workbench.no-agent #agent-pane, #workbench.no-agent #split-agent { display: none; }
+.agent-head { flex: none; display: flex; flex-direction: column; gap: 4px; padding: 6px 10px; background: var(--panel); border-bottom: 1px solid var(--border); }
+.agent-title { display: flex; align-items: center; gap: 8px; min-height: 22px; }
+.agent-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-state { font-size: 11px; padding: 1px 8px; border-radius: 10px; background: var(--raised); color: var(--text-2); }
+.agent-state.working { background: rgba(61,174,233,.2); color: #8fd3f7; }
+.agent-state.blocked { background: rgba(246,116,0,.22); color: #ffb26b; }
+.agent-state.done { background: rgba(39,174,96,.22); color: #7fe0a6; }
+.agent-title .grow { flex: 1; }
+.tab-chips { display: flex; gap: 4px; flex-wrap: wrap; }
+.chip { height: 22px; padding: 0 10px; border-radius: 11px; border: 1px solid var(--border-soft); background: none; color: var(--text-2); font-size: 12px; }
+.chip.small { height: 20px; padding: 0 8px; font-size: 11px; }
+.chip:hover { color: var(--text); border-color: var(--accent); }
+.chip.on { background: var(--accent-bg); border-color: var(--accent); color: var(--text); }
+#agent-body { flex: 1; position: relative; min-height: 0; }
+
+/* A pane of tend's in a terminal of the window's. */
+.paneterm { position: absolute; inset: 4px 2px 2px 6px; }
+.paneterm.reading { box-shadow: inset 0 0 0 1px rgba(61,174,233,.35); }
 
 .splitter { flex: none; background: var(--panel); position: relative; z-index: 2; }
 .splitter.v { width: 5px; cursor: col-resize; border-left: 1px solid var(--border); border-right: 1px solid var(--border); }
 .splitter.h { height: 5px; cursor: row-resize; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
 .splitter:hover, .splitter.drag { background: var(--accent-2); }
 
-#term-overlay { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(20,22,24,.82); z-index: 5; }
+#session-overlay { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(20,22,24,.82); z-index: 5; }
+#st-agent.working { color: #8fd3f7; }
+#st-agent.blocked { color: #ffb26b; }
 .card { background: var(--panel); border: 1px solid var(--border-soft); border-radius: 8px; padding: 22px 26px; max-width: 520px; box-shadow: 0 12px 40px rgba(0,0,0,.5); }
 .card h2 { margin: 0 0 8px; font-size: 16px; }
 .card p { margin: 0 0 16px; color: var(--text-2); white-space: pre-wrap; user-select: text; -webkit-user-select: text; }

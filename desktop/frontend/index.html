@@ -11,29 +11,52 @@
       <div class="brand"><span class="logo"></span><span class="name">tend</span><span id="session-name" class="muted"></span></div>
       <div id="title-text" class="title-text"></div>
       <nav class="segmented" style="--wails-draggable: no-drag">
+        <button id="btn-sidebar" data-i18n-title="Side bar"></button>
         <button id="btn-terminal" data-i18n-title="Terminal"></button>
         <button id="btn-new-terminal" data-i18n-title="New terminal"></button>
-        <button id="btn-editor" data-i18n-title="Editor"></button>
+        <button id="btn-agent" data-i18n-title="Agent"></button>
         <button id="btn-inspector" data-i18n-title="Inspector"></button>
       </nav>
     </header>
     <main id="workbench">
-      <section id="term-pane"><div id="term"></div>
-        <div id="term-overlay" hidden><div class="card"><h2 id="overlay-title"></h2><p id="overlay-text"></p><button id="overlay-retry" class="primary"></button></div></div>
+      <nav id="activity"></nav>
+      <aside id="sidebar">
+        <section id="spaces-view" class="side-view">
+          <div class="side-head"><span data-i18n="SPACES"></span><span class="grow"></span><span id="spaces-tools" class="side-tools"></span></div>
+          <div id="spaces" class="side-list"></div>
+        </section>
+        <section id="files-view" class="side-view">
+          <div class="side-head"><span id="files-title"></span><span class="grow"></span><span id="files-tools" class="side-tools"></span></div>
+          <div id="files" class="side-list"></div>
+        </section>
+      </aside>
+      <div class="splitter v" id="split-side"></div>
+      <section id="center">
+        <section id="editor-pane">
+          <div class="tabbar" id="tabs"></div>
+          <div class="editor-toolbar" id="editor-toolbar"></div>
+          <div id="editor-body"><div id="monaco"></div><div id="viewer" hidden></div>
+            <div id="editor-empty" class="empty"></div>
+          </div>
+        </section>
+        <div class="splitter h" id="split-panel"></div>
+        <section id="panel">
+          <div class="panel-tabs" id="panel-tabs"></div>
+          <div id="panel-body"><div id="panel-empty" class="empty"></div></div>
+        </section>
       </section>
-      <div class="splitter v" id="split-editor" hidden></div>
-      <section id="editor-pane" hidden>
-        <div class="tabbar" id="tabs"></div>
-        <div class="editor-toolbar" id="editor-toolbar"></div>
-        <div id="editor-body"><div id="monaco"></div><div id="viewer" hidden></div>
-          <div id="editor-empty" class="empty"></div>
-        </div>
-      </section>
+      <div class="splitter v" id="split-agent"></div>
+      <aside id="agent-pane">
+        <div class="agent-head" id="agent-head"></div>
+        <div id="agent-body"><div id="agent-empty" class="empty"></div></div>
+      </aside>
+      <div id="session-overlay" hidden><div class="card"><h2 id="overlay-title"></h2><p id="overlay-text"></p><button id="overlay-retry" class="primary"></button></div></div>
     </main>
     <div class="splitter h" id="split-inspector" hidden></div>
     <section id="inspector" hidden></section>
     <footer id="statusbar">
       <span id="st-conn" class="dot"></span><span id="st-session"></span>
+      <span id="st-branch"></span><span id="st-agent"></span>
       <span class="grow"></span>
       <span id="st-spell"></span><span id="st-pos"></span><span id="st-lang"></span><span id="st-enc"></span>
     </footer>

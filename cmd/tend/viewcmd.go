@@ -26,7 +26,6 @@ func runView(args []string) error {
 	editor := fs.String("editor", "", "command o edits with (default: [files] editor, $VISUAL, $EDITOR, vi)")
 	code := fs.Bool("code", false, "be the ide layout's code pane: name the pane after the file, mark what changed")
 	edit := fs.Bool("edit", false, "open the editor at once")
-	place := fs.Bool("place", false, "be the place tend desktop's editor is laid over: draw nothing")
 	fs.Usage = func() {
 		fs.Output().Write([]byte("usage: tend view [-line n] <file>\n\n" +
 			"Shows a file read-only with line numbers and syntax colour;\n" +
@@ -83,9 +82,6 @@ func runView(args []string) error {
 	if *code {
 		preview.AsCode(opener.NameCode)
 		preview.Emptied(opener.FocusWork)
-	}
-	if *place {
-		preview.AsPlace()
 	}
 	if *edit {
 		preview.Edit()

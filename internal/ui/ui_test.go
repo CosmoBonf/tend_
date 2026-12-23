@@ -2460,26 +2460,6 @@ func TestAClickFindsTheOverlayLineDrawnUnderIt(t *testing.T) {
 	t.Fatal("the button was not drawn")
 }
 
-// TestTheDesktopWindowsCommandsAreTakenOutOfTheInput: what tend desktop's
-// title bar asks for arrives on the input as an OSC; it is read as a
-// command, whole or split across two reads, and never reaches a pane as
-// typing. If it regresses, the window's Terminal button types garbage into
-// the shell.
-func TestTheDesktopWindowsCommandsAreTakenOutOfTheInput(t *testing.T) {
-	rest, reports, hold := HostReports(nil, []byte("a\x1b]7717;cmd;terminal\x1b\\b"))
-	if string(rest) != "ab" || len(reports) != 1 || reports[0].Command != "terminal" || hold != nil {
-		t.Errorf("whole: rest %q, reports %+v, hold %q", rest, reports, hold)
-	}
-	rest, reports, hold = HostReports(nil, []byte("x\x1b]7717;cmd;new-ter"))
-	if string(rest) != "x" || len(reports) != 0 || len(hold) == 0 {
-		t.Fatalf("first half: rest %q, reports %+v, hold %q", rest, reports, hold)
-	}
-	rest, reports, _ = HostReports(hold, []byte("minal\x07y"))
-	if string(rest) != "y" || len(reports) != 1 || reports[0].Command != "new-terminal" {
-		t.Errorf("second half: rest %q, reports %+v", rest, reports)
-	}
-}
-
 // TestThePlusSitsBetweenTheBottomsButtons: the "+" is drawn left of the
 // terminal's button and right of "⇄ log", and a click on it is a click on
 // it alone. If it regresses, the "+" covers a neighbour or is not there.

@@ -169,16 +169,12 @@ func (o *SessionOpener) ShowChanged(path string, line int, dir string) (bool, er
 	if o.agentAt.IsZero() || time.Since(o.agentAt) > agentLinger {
 		return false, nil
 	}
-	// tend desktop's window shows what the agent changed in a tab of its
-	// editor, behind the one being read — in the middle of the tab, so the
-	// code pane is made its place if there is none. Without it the editor
-	// went to a column of its own on the right, where the agent belongs:
-	// the owner found the places swapped whenever an agent changed a file
-	// with no file chosen before, or after the editor had been closed.
-	if o.toDesktop(path, line, false, true) {
-		o.codeUnderDesktop(path, line, dir, false)
-		return true, nil
-	}
+	// tend desktop's window, when one shows this session, is told too: it
+	// opens the file in its own editor, behind the one being read. The
+	// terminal goes on as it would without it — the window has a layout of
+	// its own and shows none of tend's code panes, so each has its editor
+	// and neither lays anything over the other's.
+	o.toDesktop(path, line, false, true)
 	code := codePaneOf(panes)
 	if code.id == "" && o.codeShown {
 		return false, nil
@@ -257,16 +253,6 @@ const FurnitureShare = 0.3
 // openCode makes the code pane: on the left of the agent's, with the
 // terminal and the log, if they were open under the agent, moved under it.
 func (o *SessionOpener) openCode(panes []tabPane, path string, line int, dir string, edit bool) (string, error) {
-	return o.openCodeAs(panes, path, line, dir, edit, false)
-}
-
-// openCodeAs is openCode, the pane made a place for tend desktop's editor
-// when place is set (Preview.AsPlace).
-func (o *SessionOpener) openCodeAs(panes []tabPane, path string, line int, dir string, edit, place bool) (string, error) {
-	view := `exec "${TEND_BIN_PATH:-tend}" view -code -edit="$3" -line "$2" "$1"`
-	if place {
-		view = `exec "${TEND_BIN_PATH:-tend}" view -code -place -line "$2" "$1"`
-	}
 	main := mainPane(panes)
 	beside := main
 	if main == "" {
@@ -275,7 +261,8 @@ func (o *SessionOpener) openCodeAs(panes []tabPane, path string, line int, dir s
 	}
 	created, err := o.call("pane.split", map[string]any{
 		"pane_id": beside, "direction": "right", "dir": dir, "close_on_exit": true,
-		"command": []string{"/bin/sh", "-c", view,
+		"command": []string{"/bin/sh", "-c",
+			`exec "${TEND_BIN_PATH:-tend}" view -code -edit="$3" -line "$2" "$1"`,
 			"tend-view", path, strconv.Itoa(line), strconv.FormatBool(edit)},
 	})
 	if err != nil {

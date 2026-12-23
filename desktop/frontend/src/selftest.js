@@ -10,48 +10,50 @@ export function reportErrors() {
   console.error = (...a) => { App.Log('console.error: ' + a.map(String).join(' ')); err(...a) }
 }
 
-export async function selfTest({ term, getEditor, showEditor, getInspector, showInspector, dir }) {
+export async function selfTest({ session, terms, newTerminal, newSpace, getEditor, getInspector, showInspector, dir }) {
   const log = (s) => App.Log('selftest: ' + s)
   const wait = (ms) => new Promise(r => setTimeout(r, ms))
-  await wait(3000)
-  const screen = () => { const b = term.term.buffer.active; const out = []; for (let i = 0; i < term.term.rows; i++) out.push(b.getLine(b.viewportY + i)?.translateToString(true) ?? ''); return out.join('\n') }
-  log(`terminal ${term.term.cols}x${term.term.rows} connected=${term.connected}\n${screen()}`)
-  // Typing reaches the session: a key to put away tend's welcome if it is
-  // up, then a command in the shell.
-  if (/continuar|continue/.test(screen())) { App.Input('\r'); await wait(800) }
-  App.Input('echo tend-desktop-$((40+2))\r')
-  await wait(2000)
-  log(`typing: ${screen().includes('tend-desktop-42') ? 'reached the shell' : 'NOT reached:\n' + screen()}`)
-  // The title bar's buttons: Terminal opens tend's terminal at the bottom
-  // and closes it, "+" adds one beside it, Editor opens and closes itself.
-  const count = () => Math.max(0, ...screen().split('\n').map(l => l.split(' terminal ─').length - 1))
-  const btn = (id) => document.getElementById(id)
-  const before = count()
-  btn('btn-terminal').click(); await wait(1500)
-  const opened = count(), lit = btn('btn-terminal').classList.contains('on')
-  btn('btn-new-terminal').click(); await wait(1500)
-  const more = count()
-  btn('btn-terminal').click(); await wait(1500)
-  const closed = count(), unlit = !btn('btn-terminal').classList.contains('on')
-  btn('btn-editor').click(); await wait(1500)
-  const edOpen = !document.getElementById('editor-pane').hidden && !document.getElementById('term-pane').offsetParent === false
-  btn('btn-editor').click(); await wait(500)
-  const edClosed = document.getElementById('editor-pane').hidden && !!document.getElementById('term-pane').offsetParent
-  log(`buttons: terminals before=${before} opened=${opened} lit=${lit} plus=${more} closed=${closed} unlit=${unlit} editorOpen=${edOpen} editorClosedTerminalStays=${edClosed}`)
-  // Docking: a file opened from outside (the panel's code, run by the
-  // check) puts the editor over tend's code pane. Only when asked: it
-  // waits for that file.
-  const { request } = await import('./bridge.js')
-  if (await request('stat', { path: dir + '/dock-wait' }).then(() => true, () => false)) {
-    log('dock: waiting')
-    const pane = document.getElementById('editor-pane')
-    for (let i = 0; i < 80 && !(pane.classList.contains('docked') && term.code); i++) await wait(500)
-    await wait(1500)
-    const r = pane.getBoundingClientRect(), tr = document.getElementById('term').getBoundingClientRect()
-    log(`dock: docked=${pane.classList.contains('docked')} code=${JSON.stringify(term.code)} term=${term.term.cols}x${term.term.rows} termpx=${Math.round(tr.width)} editor=${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}x${Math.round(r.height)}\n${screen()}`)
+  const until = async (ok, ms = 8000) => { for (let i = 0; i < ms / 100 && !ok(); i++) await wait(100); return ok() }
+  const screenOf = (pt) => { const b = pt.term.buffer.active; const out = []; for (let i = 0; i < pt.term.rows; i++) out.push(b.getLine(b.viewportY + i)?.translateToString(true) ?? ''); return out.join('\n') }
+  const shownTerm = (sel) => [...terms.values()].find(pt => pt.shown && pt.host.closest(sel))
+  await until(() => session.snap && shownTerm('#agent-pane'))
+  const agent = shownTerm('#agent-pane')
+  const w = (id) => document.getElementById(id)?.offsetWidth
+  log(`layout: window=${innerWidth}x${innerHeight} classes=${document.getElementById('workbench').className} side=${w('sidebar')} center=${w('center')} agent=${w('agent-pane')} stored=${['tend.ws.agent', 'tend.ws.agentWidth', 'tend.ws.sideWidth'].map(k => k + '=' + localStorage.getItem(k)).join(' ')}`)
+  log(`session: spaces=${session.spaces().length} space=${session.workspace} agent=${agent?.pane} ${agent?.term.cols}x${agent?.term.rows}`)
+  // A terminal at the bottom, typed into: what is typed reaches its pane.
+  const before = session.panesOf().terminal.length
+  await newTerminal()
+  await until(() => session.panesOf().terminal.length > before)
+  const bottom = shownTerm('#panel')
+  await until(() => /[$%#>] *$/m.test(screenOf(bottom)), 5000)
+  App.Input(bottom.pane, 'echo tend-desktop-$((40+2))\r')
+  const typed = await until(() => screenOf(bottom).includes('tend-desktop-42'))
+  log(`terminal: opened=${session.panesOf().terminal.length > before} pane=${bottom?.pane} typed=${typed ? 'reached the shell' : 'NOT reached:\n' + screenOf(bottom)}`)
+  // Another space and back: the agent's screen is still drawn, and in its
+  // place on the right.
+  const home = session.workspace
+  if (session.spaces().length < 2) { await newSpace(dir); session.show(home); await wait(500) }
+  const spaces = session.spaces()
+  if (spaces.length > 1) {
+    const other = spaces.find(w => w.id !== home)
+    session.show(other.id); await wait(800)
+    session.show(home); await wait(800)
+    const again = shownTerm('#agent-pane')
+    log(`spaces: count=${spaces.length} back=${session.workspace === home} agentDrawn=${!!again && screenOf(again).trim().length > 0} agentOnTheRight=${!!again?.host.closest('#agent-pane')} sameTerm=${again === agent}`)
   }
+  // A dragged divider moves the agent's edge, and the pane is told its size.
+  const bar = document.getElementById('split-agent'), pane = document.getElementById('agent-pane')
+  const w0 = pane.offsetWidth, cols0 = agent?.term.cols
+  const r = bar.getBoundingClientRect(), x = r.left + 2, y = r.top + 40
+  bar.dispatchEvent(new PointerEvent('pointerdown', { clientX: x, clientY: y, pointerId: 1, bubbles: true }))
+  bar.dispatchEvent(new PointerEvent('pointermove', { clientX: x - 120, clientY: y, pointerId: 1, bubbles: true }))
+  bar.dispatchEvent(new PointerEvent('pointerup', { clientX: x - 120, clientY: y, pointerId: 1, bubbles: true }))
+  await wait(500)
+  log(`divider: width ${w0}→${pane.offsetWidth} cols ${cols0}→${agent?.term.cols}`)
+  await (await import('./session.js')).call('pane.close', { pane: bottom.pane }).catch(() => {})
+
   const ed = await getEditor()
-  showEditor(true)
   for (const f of ['code.go', 'notes.md', 'table.csv', 'query.sql', 'image.png', 'doc.pdf', 'page.html', 'blob.bin']) {
     const tab = await ed.open(dir + '/' + f)
     await wait(f === 'code.go' || f === 'notes.md' ? 4000 : 1500)

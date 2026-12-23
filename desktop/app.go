@@ -105,9 +105,9 @@ func (a *App) Platform() string { return runtime.GOOS }
 // Version is this build's.
 func (a *App) Version() string { return version }
 
-// Start runs the bridge, which draws the session at this size. A bridge
+// Start runs the bridge, the window's client of the session. A bridge
 // already running is ended first: Start is also how the page reconnects.
-func (a *App) Start(session string, cols, rows int) error {
+func (a *App) Start(session string) error {
 	a.mu.Lock()
 	old := a.bridge
 	a.bridge = nil
@@ -115,7 +115,7 @@ func (a *App) Start(session string, cols, rows int) error {
 	if old != nil {
 		old.close()
 	}
-	b, err := startBridge(a.ctx, session, cols, rows)
+	b, err := startBridge(a.ctx, session)
 	if err != nil {
 		return err
 	}
@@ -134,18 +134,21 @@ func (a *App) current() (*bridge, error) {
 	return a.bridge, nil
 }
 
-// Input is what was typed, or the mouse, as the terminal sends it.
-func (a *App) Input(data string) {
-	if b, err := a.current(); err == nil {
-		b.write(frameInput, 0, []byte(data))
+// Input is what was typed in a pane's terminal, or its mouse, for that pane.
+func (a *App) Input(pane int, data string) {
+	if b, err := a.current(); err == nil && pane > 0 {
+		_ = b.write(frameInput, uint32(pane), []byte(data))
 	}
 }
 
-// Resize says the terminal's size in cells changed.
-func (a *App) Resize(cols, rows int) {
-	if b, err := a.current(); err == nil && cols > 0 && rows > 0 {
-		b.resize(cols, rows)
+// Call asks the session's server something, as tend's own client does: the
+// snapshot, a pane's subscription or size, a split.
+func (a *App) Call(method string, params any) (json.RawMessage, error) {
+	b, err := a.current()
+	if err != nil {
+		return nil, err
 	}
+	return b.request(map[string]any{"method": "call", "call": method, "params": params})
 }
 
 // Request asks the bridge for a file, a folder or a command (see

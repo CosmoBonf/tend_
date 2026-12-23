@@ -247,3 +247,13 @@ func (a *App) OpenFileDialog() (string, error) {
 	}
 	return toBridgePath(path), nil
 }
+
+// ChooseFolder asks for the folder a new space works in, as the bridge
+// reads it.
+func (a *App) ChooseFolder() (string, error) {
+	path, err := wruntime.OpenDirectoryDialog(a.ctx, wruntime.OpenDialogOptions{Title: a.say("Folder of the new space", "Pasta do novo espaço"), CanCreateDirectories: true})
+	if err != nil || path == "" {
+		return "", err
+	}
+	return toBridgePath(path), nil
+}

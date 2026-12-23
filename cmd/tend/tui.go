@@ -214,9 +214,6 @@ type tui struct {
 	// catalogStop ends the catalog's reading, which closes catalogDone.
 	catalogStop, catalogDone chan struct{}
 	rects                    []proto.PaneRect
-	desktopCode              string   // where tend desktop was last told the code pane is
-	desktopBottom            string   // and what the bottom shows, after a "-" so the first is told
-	desktopCommands          []string // what its window asked, to be done after the input is read
 	screens                  map[uint64]*vt.Screen
 	sizes                    map[uint64]ui.Rect
 	focus                    uint64
@@ -1144,7 +1141,6 @@ func (t *tui) paint() error {
 	x, y, visible := ui.CursorPosition(frame, cols, rows)
 	title, titled := t.windowTitleLocked()
 	motion := t.wantsMotionLocked()
-	codeSeq := t.desktopCodeSeq(frame)
 	t.mu.Unlock()
 	t.syncMotion(motion)
 
@@ -1156,9 +1152,6 @@ func (t *tui) paint() error {
 
 	if _, err := os.Stdout.Write(t.painter.Paint(buf, x, y, visible)); err != nil {
 		return err
-	}
-	if codeSeq != "" {
-		_, _ = io.WriteString(os.Stdout, codeSeq)
 	}
 	t.syncWindowTitle(title, titled)
 	// After the cells, because an image goes over them and the paint would
@@ -1467,9 +1460,6 @@ func (t *tui) handleInput(data []byte) error {
 	// The terminal's answers about itself come in with the typing, and must
 	// not reach a pane as though typed.
 	data = t.takeHostReports(data)
-	if err := t.runDesktopCommands(); err != nil {
-		return err
-	}
 	if len(data) == 0 {
 		return nil
 	}

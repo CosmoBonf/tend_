@@ -2,7 +2,6 @@ package main
 
 import (
 	"os/exec"
-	"strconv"
 	"strings"
 	"syscall"
 )
@@ -11,10 +10,10 @@ import (
 // runs on Windows (docs/WINDOWS.md): its sessions, files and agents are
 // there. The script prefers the tend in ~/.local/bin, where the installer
 // puts it, to one on the PATH.
-func bridgeCommand(session string, cols, rows int) (*exec.Cmd, error) {
+func bridgeCommand(session string) (*exec.Cmd, error) {
 	script := `t="$HOME/.local/bin/tend"; [ -x "$t" ] || t="$(command -v tend)"; ` +
 		`[ -n "$t" ] || { echo "tend is not installed inside WSL" >&2; exit 127; }; ` +
-		`exec "$t" desktop-bridge -cols ` + strconv.Itoa(cols) + ` -rows ` + strconv.Itoa(rows)
+		`exec "$t" desktop-bridge`
 	if session != "" {
 		script += ` -s '` + session + `'`
 	}
