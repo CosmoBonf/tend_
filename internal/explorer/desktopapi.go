@@ -3,7 +3,9 @@ package explorer
 import (
 	"errors"
 	"os/exec"
+	"path/filepath"
 	"strconv"
+	"strings"
 )
 
 // What tend desktop's window asks of git and of GitHub Actions, through its
@@ -172,4 +174,131 @@ func CILog(slug string, job int64) (string, int, error) {
 	}
 	text, line := cleanCILog(out)
 	return text, line, nil
+}
+
+// GitRepo is one repository of the folder a space is about: where it is,
+// its name from that folder, and its state.
+type GitRepo struct {
+	Top      string `json:"top"`
+	Name     string `json:"name"`
+	Branch   string `json:"branch"`
+	Upstream string `json:"upstream,omitempty"`
+	Ahead    int    `json:"ahead"`
+	Behind   int    `json:"behind"`
+	Changes  int    `json:"changes"`
+	Error    string `json:"error,omitempty"`
+}
+
+// GitReposOf is the repositories the files panel shows for dir (reposFor):
+// the one dir is in, or — for a folder of projects, the owner's deliMT
+// with its api and front side by side, which is no repository itself —
+// each one under it. The window found no git in such a folder at all,
+// and so showed no branch, before it asked this.
+func GitReposOf(dir string) (root string, out []GitRepo) {
+	root, repos := reposFor(dir)
+	out = []GitRepo{}
+	for _, g := range repos {
+		r := GitRepo{Top: g.Top, Name: filepath.Base(g.Top)}
+		if rel, err := filepath.Rel(root, g.Top); err == nil && rel != "." {
+			r.Name = rel
+		}
+		st, err := g.Status()
+		if err != nil {
+			r.Error = err.Error()
+		} else {
+			r.Branch, r.Upstream, r.Ahead, r.Behind, r.Changes = st.Branch, st.Upstream, st.Ahead, st.Behind, len(st.Changes)
+		}
+		out = append(out, r)
+	}
+	return root, out
+}
+
+// GitAccount is who a repository's work goes out as: the name and email
+// git signs commits with there, and the account the GitHub CLI is signed
+// in to for the host its origin is on — what pushing, the CI and the
+// issues use.
+type GitAccount struct {
+	Name  string `json:"name,omitempty"`
+	Email string `json:"email,omitempty"`
+	Host  string `json:"host,omitempty"`
+	Login string `json:"login,omitempty"`
+	// Others are the host's other accounts gh knows, for `gh auth switch`.
+	Others []string `json:"others,omitempty"`
+	// Problem says why there is no login: no gh, not signed in.
+	Problem string `json:"problem,omitempty"`
+}
+
+func GitAccountOf(dir string) GitAccount {
+	var a GitAccount
+	cfg := func(key string) string {
+		out, _ := exec.Command("git", "-C", dir, "config", "--get", key).Output()
+		return strings.TrimSpace(string(out))
+	}
+	a.Name, a.Email = cfg("user.name"), cfg("user.email")
+	a.Host = "github.com"
+	if url, err := exec.Command("git", "-C", dir, "remote", "get-url", "origin").Output(); err == nil {
+		if h := remoteHost(strings.TrimSpace(string(url))); h != "" {
+			a.Host = h
+		}
+	}
+	gh, err := ghBinary()
+	if err != nil {
+		a.Problem = err.Error()
+		return a
+	}
+	// gh writes its status to stderr, and exits non-zero when any account
+	// it knows has a problem; what it says is read either way.
+	out, _ := exec.Command(gh, "auth", "status", "--hostname", a.Host).CombinedOutput()
+	a.Login, a.Others = parseAuthStatus(string(out))
+	if a.Login == "" {
+		a.Problem = "the GitHub CLI is not signed in to " + a.Host + " — run `gh auth login`"
+	}
+	return a
+}
+
+// parseAuthStatus reads gh auth status: each "account NAME" line, and the
+// one followed by "Active account: true" is the one in use.
+func parseAuthStatus(s string) (active string, others []string) {
+	var last string
+	for _, line := range strings.Split(s, "\n") {
+		if i := strings.Index(line, " account "); i >= 0 && strings.Contains(line, "Logged in to") {
+			f := strings.Fields(line[i+len(" account "):])
+			if len(f) > 0 {
+				last = f[0]
+				others = append(others, last)
+			}
+			continue
+		}
+		if strings.Contains(line, "Active account: true") && last != "" {
+			active = last
+		}
+	}
+	if active == "" && len(others) == 1 {
+		active = others[0]
+	}
+	kept := others[:0]
+	for _, o := range others {
+		if o != active {
+			kept = append(kept, o)
+		}
+	}
+	return active, kept
+}
+
+// remoteHost is the host of a remote's URL, https or scp-like.
+func remoteHost(url string) string {
+	if i := strings.Index(url, "://"); i >= 0 {
+		rest := url[i+3:]
+		if at := strings.LastIndex(strings.SplitN(rest, "/", 2)[0], "@"); at >= 0 {
+			rest = rest[at+1:]
+		}
+		host := strings.SplitN(rest, "/", 2)[0]
+		return strings.SplitN(host, ":", 2)[0]
+	}
+	if at := strings.Index(url, "@"); at >= 0 {
+		if c := strings.Index(url[at:], ":"); c >= 0 {
+			return url[at+1 : at+c]
+		}
+	}
+	return ""
 }

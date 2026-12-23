@@ -10,6 +10,7 @@ import { RemoteFiles } from './remotefiles.js'
 import { SSHView } from './sshview.js'
 import { Transfer } from './transfer.js'
 import { TOOLS } from './tools.js'
+import { reposOf, accountOf, chosen as chosenRepo, branchText, branchMenu, onGitChange } from './gitstate.js'
 import { startSpell, onSpellState, onSpellCount } from './spell.js'
 import { reportErrors, selfTest } from './selftest.js'
 
@@ -505,8 +506,8 @@ const toolViews = new Map() // key → the tool's view
 
 function openTool(id) {
   const key = 'tool:' + id
-  // Clicking the tool in front again asks it anew, as a panel reopened does.
-  if (activeDoc === key) toolViews.get(key)?.reload()
+  // Choosing a tool asks it anew, as a panel reopened does.
+  toolViews.get(key)?.reload()
   openDoc({ kind: 'tool', key, tool: id })
 }
 
@@ -637,9 +638,18 @@ function drawDocs() {
   const d = docs.find(x => x.key === activeDoc)
   const body = docBody(d.key)
   body.hidden = false
-  if (d.kind === 'tool' && !toolViews.has(d.key)) {
-    const tool = TOOLS.find(x => x.id === d.tool)
-    if (tool) toolViews.set(d.key, new tool.make(body, toolDeps))
+  if (d.kind === 'tool' && session.snap) {
+    // A tool is about the space shown: made once there is a session to
+    // ask — a tab restored at launch was otherwise made before, found no
+    // folder, and kept saying so — and asked again when the space changes.
+    const view = toolViews.get(d.key)
+    if (!view) {
+      const tool = TOOLS.find(x => x.id === d.tool)
+      if (tool) { const v = new tool.make(body, toolDeps); v.space = session.workspace; toolViews.set(d.key, v) }
+    } else if (view.space !== session.workspace) {
+      view.space = session.workspace
+      view.reload()
+    }
   }
   if (d.kind === 'files' && !transfers.has(d.key)) {
     const c = sshView.find(d.conn)
@@ -801,11 +811,44 @@ function render() {
     $('#files-sub').className = 'files-sub'
   }
   $('#title-text').textContent = ws ? `${session.nameOf(ws)} — ${session.dirOf(ws)}` : ''
-  $('#st-branch').textContent = ws?.branch ? '⎇ ' + ws.branch : ''
+  drawGitStatus(ws)
   const st = stateOf(main)
   $('#st-agent').textContent = main?.agent ? `${labelOf(main)} · ${t(stateWords[st] || st)}` : ''
   $('#st-agent').className = 'st-agent ' + st
 }
+
+// The status bar's git: the branch of the repository picked in the space's
+// folder, and the GitHub account work goes out as. Read through the bridge
+// from the folder the window uses (the agent's), not the space's own
+// branch: the server reads that from the space's folder, which for the
+// owner's spaces was a folder since deleted, and a folder of projects has
+// no one branch anyway. A click switches or makes a branch.
+let gitShown = { dir: '', top: '' }
+let gitAsk = 0
+function drawGitStatus(ws) {
+  const dir = ws && !isSSH(ws) ? session.dirOf(ws) : ''
+  const seq = ++gitAsk
+  if (!dir) { $('#st-branch').textContent = ''; $('#st-account').textContent = ''; return }
+  reposOf(dir).then(({ repos }) => {
+    if (seq !== gitAsk) return
+    const r = chosenRepo(dir, repos)
+    gitShown = { dir, top: r?.top || '' }
+    const b = $('#st-branch')
+    b.textContent = r ? (repos.length > 1 ? r.name + ' ' : '') + branchText(r) : ''
+    b.title = r ? `${r.top}\n${t('Click to switch or make a branch')}` : ''
+    if (!r) { $('#st-account').textContent = ''; return }
+    accountOf(r.top).then(a => {
+      if (seq !== gitAsk) return
+      const el2 = $('#st-account')
+      el2.textContent = a.login ? '@' + a.login : (a.problem ? t('GitHub: not signed in') : '')
+      el2.title = [a.login ? `${a.host}: ${a.login}` : a.problem, a.name || a.email ? `${t('Commits as')} ${a.name || ''} <${a.email || ''}>` : ''].filter(Boolean).join('\n')
+      el2.classList.toggle('bad', !a.login)
+    }, () => {})
+  }, () => { if (seq === gitAsk) $('#st-branch').textContent = '' })
+}
+$('#st-branch').addEventListener('click', (e) => { if (gitShown.top) branchMenu(gitShown.top, e.clientX, e.clientY - 4, fail) })
+$('#st-account').addEventListener('click', () => openTool('git'))
+onGitChange(() => drawGitStatus(session.space()))
 
 function layout() {
   workbench.classList.toggle('no-sidebar', !shown.sidebar)

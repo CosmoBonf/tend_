@@ -37,8 +37,14 @@ func desktopGit(raw json.RawMessage) (any, error) {
 	if err := json.Unmarshal(raw, &a); err != nil {
 		return nil, err
 	}
-	if a.Op == "status" {
+	switch a.Op {
+	case "status":
 		return explorer.GitViewOf(a.Dir)
+	case "repos":
+		root, repos := explorer.GitReposOf(a.Dir)
+		return map[string]any{"root": root, "repos": repos}, nil
+	case "account":
+		return explorer.GitAccountOf(a.Dir), nil
 	}
 	g, st, err := explorer.DesktopGit(a.Dir)
 	if err != nil {

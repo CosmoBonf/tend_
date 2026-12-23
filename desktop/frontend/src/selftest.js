@@ -135,7 +135,7 @@ export async function selfTest({ session, terms, newTerminal, newSpace, toggleVi
     const row = [...b.querySelectorAll('.tool-row')].find(r => r.textContent.includes('notes.md'))
     row?.click()
     const diffed = await until(() => b.querySelector('.tool-pre.diff .add'), 5000)
-    log(`git: branch=${JSON.stringify(b.querySelector('.tool-bar button.plain')?.textContent)} changed=${!!row} diff=${!!diffed}`)
+    log(`git: branch=${JSON.stringify(b.querySelector('.git-branch')?.textContent)} changed=${!!row} diff=${!!diffed}`)
     // Staged through the window, then committed: nothing left changed.
     row?.querySelector('button.tool')?.click()
     const staged = await until(() => [...b.querySelectorAll('.tool-row')].some(r => r.textContent.includes('notes.md') && r.querySelector('button[title="Tirar do stage"], button[title="Unstage"]')), 5000)
@@ -143,6 +143,16 @@ export async function selfTest({ session, terms, newTerminal, newSpace, toggleVi
     if (msg) { msg.value = 'from the window'; b.querySelector('.git-commit .primary').click() }
     const committed = await until(() => !b.querySelector('.tool-list').textContent.includes('notes.md'), 5000)
     log(`git: staged=${!!staged} committed=${!!committed}`)
+    // The status bar names the branch, and a new branch made from the
+    // Git view is the one checked out after.
+    const st = await until(() => /⎇ main/.test(document.getElementById('st-branch').textContent), 5000)
+    const nb = [...b.querySelectorAll('.tool-bar button')].find(x => /New branch|Novo branch/.test(x.textContent))
+    nb?.click()
+    await wait(150)
+    const input = document.querySelector('.modal input.field')
+    if (input) { input.value = 'feature-from-window'; document.querySelector('.modal .primary').click() }
+    const switched = await until(() => /feature-from-window/.test(document.getElementById('st-branch').textContent) && /feature-from-window/.test(b.querySelector('.git-branch')?.textContent || ''), 8000)
+    log(`git: statusBar=${!!st} newBranch=${!!switched} bar=${JSON.stringify(document.getElementById('st-branch').textContent)} who=${JSON.stringify(b.querySelector('.git-who')?.textContent || '')}`)
   }
   document.querySelector('#doc-tabs .dtab')?.click()
 

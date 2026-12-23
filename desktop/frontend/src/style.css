@@ -523,3 +523,13 @@ label.check { display: inline-flex; align-items: center; gap: 4px; color: var(--
 .git-letter.conflict { color: var(--red-soft); }
 .git-commit { padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; border-bottom: 1px solid var(--border); }
 .tool-list .space-group { display: flex; align-items: center; gap: 6px; }
+
+/* The status bar's git: clicked to switch branch, or to open the Git view. */
+#statusbar .st-click { cursor: pointer; padding: 0 6px; border-radius: 3px; }
+#statusbar .st-click:hover { background: rgba(255,255,255,.08); }
+#st-account.bad { color: var(--red-soft); }
+.git-branch { background: var(--accent-bg); color: var(--text); border: 1px solid var(--accent); border-radius: var(--radius); padding: 2px 10px; font: 600 12.5px var(--mono); cursor: pointer; }
+.git-branch:hover { background: rgba(61,174,233,.3); }
+.git-repo { font-weight: 600; }
+.git-who { padding: 0 10px 6px; font-size: 12px; }
+.git-who b { color: var(--text); font-weight: 600; }

@@ -270,6 +270,20 @@ const pt = {
   'making ': 'criando ',
   'No other worktrees': 'Nenhum outro worktree',
   'open': 'aberto',
+  '(no branch)': '(sem branch)',
+  'On ': 'Agora em ',
+  'Remote branches': 'Branches remotos',
+  'No git repository in this folder, nor in the folders under it.': 'Nenhum repositório git nesta pasta, nem nas pastas abaixo dela.',
+  'Repository': 'Repositório',
+  'reading who you are…': 'vendo com qual conta…',
+  'not published': 'não publicado',
+  'Pull and push the branch': 'Puxar e enviar o branch',
+  'Commits as': 'Commits como',
+  '(no user.name)': '(sem user.name)',
+  'not signed in': 'não logado',
+  'also': 'também',
+  'Click to switch or make a branch': 'Clique para trocar ou criar um branch',
+  'GitHub: not signed in': 'GitHub: não logado',
 }
 
 let lang = 'en'

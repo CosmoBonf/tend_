@@ -146,6 +146,17 @@ tend desktop (Wails: Go + the system's web view)
   there, inert, for the person to read and send. A conversation is resumed
   in a new tab with the command tend's list runs (`resume-command`), and an
   agent installed in one (`install-command`).
+- **The branch is read from the folder the window uses**, the agent's,
+  not taken from the snapshot: the server reads a space's branch from the
+  space's own folder, which for the owner's spaces was one since deleted,
+  so the window showed no branch at all. And a project is often a folder
+  of repositories (an api and a front side by side), which has no one
+  branch: as the files panel does (`explorer/repos.go`), the window lists
+  every repository under it with its branch (`git` op `repos`), the Git and
+  CI views act on the one picked, and the status bar shows that one's
+  branch — clicked, it switches or makes a branch. Beside it is the GitHub
+  account `gh` is signed in as for the origin's host, and the Git view says
+  who commits are signed as (`git` op `account`).
 - **Worktrees** are in the space's menu, as in tend's: new (with a branch
   name offered), open, and remove, through the server's automation
   (`worktree`), the one implementation of them.

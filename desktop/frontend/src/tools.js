@@ -2,6 +2,7 @@ import { App, request } from './bridge.js'
 import { el, t, menu, prompt, confirm, toast, humanSize } from './ui.js'
 import { icons } from './icons.js'
 import { call } from './session.js'
+import { reposOf, accountOf, chosen, choose, branchMenu, newBranch, onGitChange, gitChanged } from './gitstate.js'
 
 // The tools of tend's toolbar (internal/ui/toolbar.go), each a tab of the
 // window's middle: the agents, the conversations, GitHub, the CI, git, the
@@ -258,12 +259,23 @@ class CI extends Tool {
     super(body, deps)
     this.open = new Set()
     this.jobs = new Map()
+    this.off = onGitChange(() => { if (this.body.isConnected) this.load() })
     this.load()
     this.timer = setInterval(() => { if (document.hasFocus() && this.body.isConnected && !this.body.hidden && this.running) this.load(true) }, 10000)
   }
   async load(quiet) {
-    const dir = this.d.currentDir()
-    this.head.replaceChildren(bar(el('b', {}, 'CI'), el('span', { class: 'muted' }, this.view ? `${this.view.slug} · ${this.view.branch}` : dir), el('span', { class: 'grow' }),
+    // The CI of the repository picked, as the Git view's: a folder of
+    // projects has one CI a repository.
+    const folder = this.d.currentDir()
+    const found = await reposOf(folder).catch(() => null)
+    const repos = found?.repos || []
+    const picked = chosen(folder, repos)
+    const dir = picked?.top || folder
+    const pick = repos.length > 1
+      ? el('select', { class: 'field small', onchange: (e) => choose(folder, e.target.value) },
+        ...repos.map(x => { const o = el('option', { value: x.top }, `${x.name} · ${x.branch || '?'}`); if (x.top === dir) o.selected = true; return o }))
+      : null
+    this.head.replaceChildren(bar(el('b', {}, 'CI'), pick, el('span', { class: 'muted' }, this.view ? `${this.view.slug} · ${this.view.branch}` : dir), el('span', { class: 'grow' }),
       el('button', { class: 'plain', onclick: () => this.load() }, t('Refresh'))))
     if (!dir) { this.list.replaceChildren(empty(t('No folder for this space'))); return }
     const v = await this.guard(() => request('ci', { params: { op: 'runs', dir } }), quiet ? '' : t('asking GitHub…'))
@@ -328,26 +340,60 @@ class CI extends Tool {
     await this.guard(() => request('ci', { params: { op: 'rerun', slug: this.view.slug, run: r.databaseId, failed: r.conclusion === 'failure' } }), t('asking GitHub to run it again…'))
     this.load()
   }
-  dispose() { clearInterval(this.timer) }
+  dispose() { clearInterval(this.timer); this.off() }
 }
 
 // --- git: changes, commit, branch, history --------------------------------------
 
 class GitTool extends Tool {
-  constructor(body, deps) { super(body, deps); this.load() }
-  ask(params) { return request('git', { params: { dir: this.d.currentDir(), ...params } }) }
+  constructor(body, deps) {
+    super(body, deps)
+    this.off = onGitChange(() => { if (this.body.isConnected) this.load() })
+    this.load()
+  }
+  // ask asks git of the repository picked: in a folder of projects, the
+  // one chosen at the top.
+  ask(params) { return request('git', { params: { dir: this.top, ...params } }) }
   async load() {
+    const dir = this.d.currentDir()
+    const found = await this.guard(() => reposOf(dir))
+    if (!found) return
+    this.repos = found.repos
+    const r = chosen(dir, this.repos)
+    if (!r) {
+      this.head.replaceChildren(bar(el('b', {}, 'Git'), el('span', { class: 'muted' }, dir)))
+      this.list.replaceChildren(empty(t('No git repository in this folder, nor in the folders under it.')))
+      this.detail.replaceChildren()
+      return
+    }
+    this.top = r.top
     const v = await this.guard(() => this.ask({ op: 'status' }))
     this.v = v
-    const msg = el('textarea', { class: 'tool-input', rows: 2, placeholder: t('Commit message') })
-    this.head.replaceChildren(bar(
-      el('b', {}, 'Git'),
-      v ? el('button', { class: 'plain', title: t('Switch branch'), onclick: (e) => this.branches(e) }, '⎇ ' + (v.branch || '?')) : null,
-      v ? el('span', { class: 'muted' }, (v.ahead ? `↑${v.ahead} ` : '') + (v.behind ? `↓${v.behind}` : '') + (v.upstream ? ` ${v.upstream}` : '')) : null,
-      el('span', { class: 'grow' }),
-      el('button', { class: 'plain', onclick: () => this.history() }, t('History')),
-      el('button', { class: 'plain', onclick: () => this.sync() }, t('Sync')),
-      el('button', { class: 'plain', onclick: () => this.load() }, t('Refresh'))))
+    // The repositories of the folder, each with its branch: which one the
+    // rest of the view is about.
+    const pick = this.repos.length > 1
+      ? el('select', { class: 'field small', title: t('Repository'), onchange: (e) => choose(dir, e.target.value) },
+        ...this.repos.map(x => { const o = el('option', { value: x.top }, `${x.name} · ${x.branch || '?'}${x.changes ? ' · ' + x.changes + '✎' : ''}`); if (x.top === r.top) o.selected = true; return o }))
+      : el('span', { class: 'git-repo' }, r.name)
+    const branch = el('button', { class: 'git-branch', title: t('Switch branch'), onclick: (e) => { const b = e.currentTarget.getBoundingClientRect(); branchMenu(this.top, b.left, b.bottom, (err) => this.say(String(err), true)) } },
+      (v?.branch || t('(no branch)')) + ' ▾')
+    const who = el('div', { class: 'git-who muted' }, t('reading who you are…'))
+    this.head.replaceChildren(
+      bar(el('b', {}, 'Git'), pick, el('span', { class: 'muted' }, '⎇'), branch,
+        v ? el('span', { class: 'muted' }, (v.ahead ? `↑${v.ahead} ` : '') + (v.behind ? `↓${v.behind} ` : '') + (v.upstream ? v.upstream : t('not published'))) : null,
+        el('button', { class: 'plain', onclick: () => newBranch(this.top, (err) => this.say(String(err), true)) }, '+ ' + t('New branch')),
+        el('span', { class: 'grow' }),
+        el('button', { class: 'plain', onclick: () => this.history() }, t('History')),
+        el('button', { class: 'plain', title: t('Pull and push the branch'), onclick: () => this.sync() }, t('Sync')),
+        el('button', { class: 'plain', onclick: () => { gitChanged() } }, t('Refresh'))),
+      who)
+    accountOf(this.top).then(a => {
+      who.replaceChildren(
+        el('span', {}, t('Commits as') + ' '), el('b', {}, a.name || t('(no user.name)')), a.email ? ` <${a.email}>` : '',
+        el('span', {}, '  ·  ' + (a.host || 'GitHub') + ': '),
+        a.login ? el('b', {}, a.login) : el('span', { class: 'bad' }, a.problem || t('not signed in')),
+        a.others?.length ? el('span', {}, `  (${t('also')}: ${a.others.join(', ')} — gh auth switch)`) : '')
+    }, () => { who.textContent = '' })
     if (!v) return
     const staged = v.changes.filter(c => c.staged)
     const changed = v.changes.filter(c => c.unstaged || c.untracked || c.conflict)
@@ -358,13 +404,14 @@ class GitTool extends Tool {
         ? el('button', { class: 'tool', title: t('Unstage'), onclick: (e) => { e.stopPropagation(); this.op({ op: 'unstage', path: c.path }) } }, '−')
         : el('button', { class: 'tool', title: t('Stage'), onclick: (e) => { e.stopPropagation(); this.op({ op: 'stage', path: c.path }) } }, '+'),
       !isStaged && !c.untracked ? el('button', { class: 'tool', title: t('Discard the change'), onclick: async (e) => { e.stopPropagation(); if (await confirm(t('Discard the change?'), c.path, t('Discard'))) this.op({ op: 'discard', path: c.path }) } }, '↺') : null)
+    const msg = el('textarea', { class: 'tool-input', rows: 2, placeholder: t('Commit message') + ` (${v.branch || ''})` })
     this.list.replaceChildren(
       el('div', { class: 'git-commit' }, msg, el('div', { class: 'row' },
         el('button', { class: 'primary', onclick: async () => {
           if (!msg.value.trim()) { this.say(t('a commit needs a message'), true); return }
           if (!staged.length) await this.op({ op: 'stage-all' }, true)
           await this.op({ op: 'commit', message: msg.value.trim() })
-        } }, staged.length ? t('Commit') : t('Commit all')))),
+        } }, (staged.length ? t('Commit') : t('Commit all')) + ` → ${v.branch || ''}`))),
       el('div', { class: 'space-group' }, `${t('Staged')} (${staged.length})`), ...staged.map(c => row(c, true)),
       el('div', { class: 'space-group' }, `${t('Changes')} (${changed.length})`,
         el('span', { class: 'grow' }), changed.length ? el('button', { class: 'tool', title: t('Stage all'), onclick: () => this.op({ op: 'stage-all' }) }, '+') : null),
@@ -373,7 +420,7 @@ class GitTool extends Tool {
   }
   async op(params, quiet) {
     const r = await this.guard(() => this.ask(params))
-    if (!quiet) this.load()
+    if (!quiet) gitChanged()
     return r
   }
   async diff(c, staged) {
@@ -382,20 +429,10 @@ class GitTool extends Tool {
     this.detail.replaceChildren(el('div', { class: 'row' }, el('b', {}, c.path), el('span', { class: 'grow' }),
       el('button', { class: 'plain', onclick: () => this.d.openFile(this.v.top + '/' + c.path) }, t('Open'))), diffView(r.diff))
   }
-  async branches(e) {
-    const list = await this.guard(() => this.ask({ op: 'branches' }))
-    if (!list) return
-    menu([
-      ...list.filter(b => !b.remote).map(b => ({ label: (b.current ? '● ' : '') + b.name, action: () => this.op({ op: 'switch', branch: b.name }) })),
-      list.some(b => b.remote) ? { label: t('Remote'), sub: list.filter(b => b.remote).map(b => ({ label: b.name, action: () => this.op({ op: 'switch', branch: b.name, remote: true }) })) } : null,
-      '-',
-      { label: t('New branch...'), action: async () => { const n = await prompt(t('New branch'), '', t('Name')); if (n) this.op({ op: 'switch', branch: n, new: true }) } },
-    ], e.clientX, e.clientY)
-  }
   async sync() {
     const r = await this.guard(() => this.ask({ op: 'sync' }), t('syncing…'))
     if (r) this.say(r.said)
-    this.load()
+    gitChanged()
   }
   async history() {
     const list = await this.guard(() => this.ask({ op: 'log' }))
@@ -405,6 +442,7 @@ class GitTool extends Tool {
       if (r) this.detail.replaceChildren(el('div', { class: 'row' }, el('button', { class: 'plain', onclick: () => this.history() }, '← ' + t('History'))), diffView(r.text))
     } }, el('code', {}, e.ref), el('div', { class: 'tool-main' }, el('span', {}, e.subject)), el('span', { class: 'muted' }, e.meta))))
   }
+  dispose() { this.off() }
 }
 
 function diffView(text) {
