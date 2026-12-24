@@ -157,6 +157,17 @@ tend desktop (Wails: Go + the system's web view)
   branch — clicked, it switches or makes a branch. Beside it is the GitHub
   account `gh` is signed in as for the origin's host, and the Git view says
   who commits are signed as (`git` op `account`).
+- **Settings are tend's settings screen**, a tab opened by the gear at the
+  foot of the activity bar or File → Settings… (cmd+,). The bridge answers
+  with the screen's own rows (`settings` op `list`, from `settingsui.go`)
+  and writes a choice with the same `config.Set` (`set`), so there is one
+  list and one file. The language and the theme are the window's too: the
+  bridge sends the theme's palette (`ui.WindowPalette`, the palettes tend
+  draws with, auto_switch resolved for the window's light or dark), and
+  the window, its terminals and its editor take it. A theme whose colours
+  are the terminal's own ("terminal", or none) leaves the window's look.
+  The rest says it is the terminal's, which takes a change at its next
+  reload (ctrl+b R): tend's terminal does not watch the file.
 - **Worktrees** are in the space's menu, as in tend's: new (with a branch
   name offered), open, and remove, through the server's automation
   (`worktree`), the one implementation of them.

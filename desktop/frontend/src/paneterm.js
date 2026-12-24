@@ -21,6 +21,16 @@ export const theme = {
   brightBlack: '#7f8c8d', brightRed: '#c0392b', brightGreen: '#1cdc9a', brightYellow: '#fdbc4b', brightBlue: '#3daee9', brightMagenta: '#8e44ad', brightCyan: '#16a085', brightWhite: '#ffffff',
 }
 
+// colours is the palette with the theme's over it (theme.js): the
+// background, the text and the cursor follow tend's theme; the sixteen
+// colours programs ask for stay these, as a terminal's own do under tend.
+let colours = { ...theme }
+export function setTermColors(over) {
+  colours = { ...theme }
+  for (const [k, v] of Object.entries(over)) if (v) colours[k] = v
+  for (const p of all) p.term.options.theme = colours
+}
+
 let fontSize = Number(localStorage.getItem('tend.fontSize')) || 13
 const all = new Set()
 
@@ -41,7 +51,7 @@ export class PaneTerm {
       scrollback: 0,
       macOptionIsMeta: false,
       macOptionClickForcesSelection: true,
-      theme,
+      theme: colours,
       linkHandler: { activate: (_e, uri) => App.OpenURL(uri), allowNonHttpProtocols: false },
     })
     this.fit = new FitAddon()

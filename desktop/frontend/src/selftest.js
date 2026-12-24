@@ -154,6 +154,23 @@ export async function selfTest({ session, terms, newTerminal, newSpace, toggleVi
     const switched = await until(() => /feature-from-window/.test(document.getElementById('st-branch').textContent) && /feature-from-window/.test(b.querySelector('.git-branch')?.textContent || ''), 8000)
     log(`git: statusBar=${!!st} newBranch=${!!switched} bar=${JSON.stringify(document.getElementById('st-branch').textContent)} who=${JSON.stringify(b.querySelector('.git-who')?.textContent || '')}`)
   }
+  // tend's settings screen as a tab: its rows, and a theme picked there
+  // colouring the window, then put back.
+  {
+    document.querySelector('#activity [data-tool="settings"]')?.click()
+    const rows = await until(() => document.querySelectorAll('.set-row').length > 5 && document.querySelectorAll('.set-row'), 6000)
+    const theme = document.querySelector('.set-row[data-setting="ui.theme.name"] select')
+    const accent = () => document.documentElement.style.getPropertyValue('--accent')
+    let themed = false, back = false
+    if (theme) {
+      theme.value = '"dracula"'; theme.dispatchEvent(new Event('change'))
+      themed = !!await until(() => accent() !== '' && accent(), 6000)
+      const again = await until(() => document.querySelector('.set-row[data-setting="ui.theme.name"] select'), 4000)
+      again.value = '""'; again.dispatchEvent(new Event('change'))
+      back = !!await until(() => accent() === '', 6000)
+    }
+    log(`settings: rows=${rows?.length} language=${!!document.querySelector('.set-row[data-setting="ui.language"]')} themed=${themed} back=${back}`)
+  }
   document.querySelector('#doc-tabs .dtab')?.click()
 
   const ed = await getEditor()

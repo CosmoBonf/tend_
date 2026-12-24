@@ -21,6 +21,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/auth-com-br/tend/internal/config"
+	"github.com/auth-com-br/tend/internal/i18n"
 	"github.com/auth-com-br/tend/internal/proto"
 	"github.com/auth-com-br/tend/internal/sshconn"
 	"github.com/auth-com-br/tend/internal/transport"
@@ -850,5 +852,58 @@ func TestTheWindowMakesAndRemovesASpacesWorktree(t *testing.T) {
 	p.askRaw(t, map[string]any{"method": "worktree", "params": map[string]any{"op": "remove", "workspace": wtSpace}})
 	if _, err := os.Stat(made); !os.IsNotExist(err) {
 		t.Fatalf("the worktree's folder is still there: %v", err)
+	}
+}
+
+// TestTheWindowsSettingsAreTheTerminalsAndWriteTheSameFile: the window lists
+// the rows of tend's settings screen, changes one into the settings file as
+// the screen does, and then reads the language and the theme's colours from
+// it. If it regresses, the window's settings are a second list that drifts
+// from the terminal's, or a choice made there is not what tend reads.
+func TestTheWindowsSettingsAreTheTerminalsAndWriteTheSameFile(t *testing.T) {
+	t.Setenv("HOME", t.TempDir()) // the hooks rows look at the agents' settings here
+	// The rows are labelled in the language set, which is the process's;
+	// put back, or every test after this one reads Portuguese.
+	t.Cleanup(func() { i18n.Set(i18n.English) })
+	settings := filepath.Join(t.TempDir(), "config.toml")
+	if err := os.WriteFile(settings, []byte("[ui]\nlanguage = \"en\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TEND_CONFIG", settings)
+	ask := func(params map[string]any) map[string]any {
+		raw, _ := json.Marshal(params)
+		got, err := desktopSettings(raw)
+		if err != nil {
+			t.Fatalf("%v: %v", params, err)
+		}
+		out, _ := json.Marshal(got)
+		var m map[string]any
+		_ = json.Unmarshal(out, &m)
+		return m
+	}
+	list := ask(map[string]any{"op": "list"})
+	rows, _ := list["rows"].([]any)
+	if len(rows) < len(settingRows) {
+		t.Fatalf("the window lists %d rows, the screen has %d", len(rows), len(settingRows))
+	}
+	if first, _ := rows[0].(map[string]any); first["id"] != "ui.language" || first["group"] != "both" {
+		t.Fatalf("the first row = %v, want the language, for the window too", first)
+	}
+	ask(map[string]any{"op": "set", "id": "ui.theme.name", "value": `"dracula"`})
+	ask(map[string]any{"op": "set", "id": "ui.language", "value": `"pt-BR"`})
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.UI.Theme.Name != "dracula" || cfg.Language() != "pt-BR" {
+		t.Fatalf("the file has theme %q and language %q", cfg.UI.Theme.Name, cfg.Language())
+	}
+	now := ask(map[string]any{})
+	palette, _ := now["palette"].(map[string]any)
+	if now["language"] != "pt-BR" || palette["accent"] == nil {
+		t.Fatalf("the window reads %v", now)
+	}
+	if _, err := desktopSettings(json.RawMessage(`{"op":"set","id":"ui.theme.name","value":"\"no-such\""}`)); err == nil {
+		t.Fatal("a choice the row does not have was written")
 	}
 }

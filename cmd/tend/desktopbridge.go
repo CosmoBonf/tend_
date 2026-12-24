@@ -22,7 +22,6 @@ import (
 	"time"
 
 	"github.com/auth-com-br/tend/internal/client"
-	"github.com/auth-com-br/tend/internal/config"
 	"github.com/auth-com-br/tend/internal/proto"
 	"github.com/auth-com-br/tend/internal/transport"
 )
@@ -429,10 +428,7 @@ func (b *desktopBridge) handle(req desktopRequest) (any, error) {
 		home, err := os.UserHomeDir()
 		return map[string]any{"home": home, "os": "unix"}, err
 	case "settings":
-		// Read again each time: the language changed on tend's settings
-		// screen reaches the window's own words too.
-		cfg, _ := config.LoadLenient()
-		return map[string]any{"language": cfg.Language()}, nil
+		return desktopSettings(req.Params)
 	case "stat":
 		info, err := os.Stat(req.Path)
 		if err != nil {

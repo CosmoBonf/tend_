@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"fmt"
+
 	"github.com/auth-com-br/tend/internal/config"
 	"github.com/auth-com-br/tend/internal/vt"
 )
@@ -513,4 +515,40 @@ func (p Palette) withCustom(custom map[string]string) Palette {
 		}
 	}
 	return p
+}
+
+// WindowPalette is the palette a theme setting comes to, by herdr's token
+// names as "#rrggbb", for tend desktop: its window takes the theme chosen on
+// the settings screen, as the terminal does, from the same palettes.
+//
+// A token the palette leaves to the terminal (its default colour, or one of
+// its sixteen) is left out: a window has no terminal to defer to, and keeps
+// its own colour there. So "terminal colours" and the "terminal" theme leave
+// the window as it is.
+func WindowPalette(c config.Theme, light bool) map[string]string {
+	c, mode := resolveTheme(c, light)
+	name := c.Name
+	if name == "" && (len(c.Custom.All) > 0 || len(mode) > 0) {
+		name = "catppuccin" // as themeFrom: overrides need a palette under them
+	}
+	p, ok := PaletteNamed(name)
+	if !ok {
+		return map[string]string{}
+	}
+	p = p.withCustom(c.Custom.All).withCustom(mode)
+	out := map[string]string{}
+	for token, color := range map[string]vt.Color{
+		"accent": p.Accent, "panel_bg": p.PanelBG, "sidebar_bg": p.SidebarBG,
+		"active_row_bg": p.ActiveRowBG, "selection_bg": p.SelectionBG,
+		"surface0": p.Surface0, "surface1": p.Surface1, "surface_dim": p.SurfaceDim,
+		"overlay0": p.Overlay0, "overlay1": p.Overlay1, "text": p.Text,
+		"subtext0": p.Subtext0, "mauve": p.Mauve, "green": p.Green,
+		"yellow": p.Yellow, "red": p.Red, "blue": p.Blue, "teal": p.Teal, "peach": p.Peach,
+	} {
+		if color.IsRGB() {
+			r, g, b := color.RGB()
+			out[token] = fmt.Sprintf("#%02x%02x%02x", r, g, b)
+		}
+	}
+	return out
 }

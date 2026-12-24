@@ -10,6 +10,8 @@ import { RemoteFiles } from './remotefiles.js'
 import { SSHView } from './sshview.js'
 import { Transfer } from './transfer.js'
 import { TOOLS } from './tools.js'
+import { Settings } from './settings.js'
+import { applyPalette, themeEditor } from './theme.js'
 import { reposOf, accountOf, chosen as chosenRepo, branchText, branchMenu, onGitChange } from './gitstate.js'
 import { startSpell, onSpellState, onSpellCount } from './spell.js'
 import { reportErrors, selfTest } from './selftest.js'
@@ -89,6 +91,12 @@ function drawActivity() {
       class: 'act' + (activeDoc === 'tool:' + tool.id ? ' on' : ''), title: t(tool.title), html: icons[tool.icon], 'data-tool': tool.id,
       onclick: () => openTool(tool.id),
     })),
+    // At the foot, where VS Code keeps it: tend's settings screen.
+    el('div', { class: 'grow' }),
+    el('button', {
+      class: 'act' + (activeDoc === 'tool:settings' ? ' on' : ''), title: t('Settings'), html: icons.gear, 'data-tool': 'settings',
+      onclick: () => openTool('settings'),
+    }),
   )
 }
 // toggleView shows a view of the side bar, or puts it away when it is the
@@ -503,6 +511,9 @@ function openTransfer(c) {
 // --- tend's tools, each a tab of the middle -------------------------------------
 
 const toolViews = new Map() // key → the tool's view
+// The settings are a tab as the tools are, kept out of the toolbar's list:
+// they are not one of tend's tools but its settings screen.
+const allTools = [...TOOLS, { id: 'settings', icon: 'gear', title: 'Settings', make: Settings }]
 
 function openTool(id) {
   const key = 'tool:' + id
@@ -529,6 +540,7 @@ const toolDeps = {
   },
   currentDir() { return session.dirOf(session.space()) },
   openFile(path) { activeDoc = 'editor'; saveDocs(); openFile(path) },
+  settingsChanged: () => readSettings(),
   showPane(id) {
     const ws = paneSpace(id)
     if (!ws) return
@@ -618,7 +630,7 @@ function drawDocs() {
     el('div', { class: 'dtab' + (activeDoc === 'editor' ? ' active' : ''), onclick: () => { activeDoc = 'editor'; saveDocs(); render() } },
       el('span', { html: icons.file }), el('span', {}, t('Editor'))),
     ...docs.map(d => {
-      const tool = d.kind === 'tool' ? TOOLS.find(x => x.id === d.tool) : null
+      const tool = d.kind === 'tool' ? allTools.find(x => x.id === d.tool) : null
       return el('div', {
         class: 'dtab' + (activeDoc === d.key ? ' active' : ''),
         title: tool ? t(tool.title) : d.kind === 'files' ? t('Files (send and download)') : t('ssh connection'),
@@ -644,7 +656,7 @@ function drawDocs() {
     // folder, and kept saying so — and asked again when the space changes.
     const view = toolViews.get(d.key)
     if (!view) {
-      const tool = TOOLS.find(x => x.id === d.tool)
+      const tool = allTools.find(x => x.id === d.tool)
       if (tool) { const v = new tool.make(body, toolDeps); v.space = session.workspace; toolViews.set(d.key, v) }
     } else if (view.space !== session.workspace) {
       view.space = session.workspace
@@ -946,6 +958,7 @@ async function getEditor() {
       },
     })
     startSpell()
+    import('./editor.js').then(({ setEditorColors }) => themeEditor(setEditorColors))
     return editor
   })
   return editorLoading
@@ -1075,6 +1088,7 @@ on('menu', async (name) => {
       break
     }
     case 'save': editor?.save(); break
+    case 'settings': openTool('settings'); break
     case 'close-tab': if (document.activeElement?.closest('#editor-pane') || !document.activeElement?.closest('.paneterm')) editor?.close(); break
   }
 })
@@ -1140,11 +1154,16 @@ onSpellCount((model, n) => {
   if (editor?.active?.model === model) $('#st-spell').textContent = n ? `✎ ${t('Spelling')}: ${n}` : `✓ ${t('Spelling')}`
 })
 
-// --- language, from tend's settings ----------------------------------------------
+// --- language and theme, from tend's settings -----------------------------------
 
-async function readLanguage() {
+// readSettings takes the language and the theme from tend's settings file,
+// read again each time: one changed on tend's settings screen, the
+// window's, or in the file by hand reaches the window at its next look.
+const lightScheme = matchMedia('(prefers-color-scheme: light)')
+async function readSettings() {
   try {
-    const s = await request('settings')
+    const s = await request('settings', { params: { light: lightScheme.matches } })
+    applyPalette(s.palette || {})
     if (s.language && s.language !== language()) {
       setLanguage(s.language)
       localStorage.setItem('tend.lang', s.language)
@@ -1156,16 +1175,17 @@ async function readLanguage() {
     }
   } catch { }
 }
+lightScheme.addEventListener('change', readSettings)
 
 if (localStorage.getItem('tend.inspector')) showInspector(true)
 App.SetLanguage(language())
 layout()
 await start()
 getEditor()
-readLanguage()
+readSettings()
 loadSSH()
 App.SelfTestDir().then(dir => dir && selfTest({ session, terms, newTerminal, newSpace, toggleView, sshList: () => sshView.list, docs: () => docs, sshView, getEditor, getInspector, showInspector, dir }))
-setInterval(readLanguage, 15000)
+setInterval(readSettings, 15000)
 // The tree follows what agents write, read again while the window is in
 // front and the files are shown: a tree that has to be told is not trusted.
 setInterval(() => { if (document.hasFocus() && shown.sidebar && shown.files) files.refresh() }, 4000)

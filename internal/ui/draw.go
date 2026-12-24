@@ -183,8 +183,16 @@ func themeFrom(c config.Theme, mode map[string]string) Theme {
 // as herdr's resolve_effective_theme does. Until the terminal has said which
 // it is, it is taken to be dark, herdr's assumption too.
 func ThemeFor(c config.Theme, light bool) Theme {
+	c, mode := resolveTheme(c, light)
+	return themeFrom(c, mode)
+}
+
+// resolveTheme is the theme a setting names for a light or dark terminal,
+// and the overrides for that appearance: auto_switch's choice, made in one
+// place so the terminal and tend desktop's window cannot pick differently.
+func resolveTheme(c config.Theme, light bool) (config.Theme, map[string]string) {
 	if !c.AutoSwitch {
-		return ThemeFrom(c)
+		return c, nil
 	}
 	mode := c.Custom.Dark
 	c.Name = c.DarkName
@@ -197,7 +205,7 @@ func ThemeFor(c config.Theme, light bool) Theme {
 			c.Name = "catppuccin-latte"
 		}
 	}
-	return themeFrom(c, mode)
+	return c, mode
 }
 
 // withPalette colours a theme from a palette, using the tokens herdr uses

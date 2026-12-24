@@ -195,6 +195,9 @@ func (a *App) menu() *menu.Menu {
 	file.AddText(a.say("Open file…", "Abrir arquivo…"), keys.CmdOrCtrl("o"), send("open"))
 	file.AddText(a.say("Save", "Salvar"), keys.CmdOrCtrl("s"), send("save"))
 	file.AddText(a.say("Close tab", "Fechar aba"), keys.CmdOrCtrl("w"), send("close-tab"))
+	file.AddSeparator()
+	// tend's settings screen, where macOS and VS Code keep it: cmd+,.
+	file.AddText(a.say("Settings…", "Configurações…"), keys.CmdOrCtrl(","), send("settings"))
 	if runtime.GOOS == "darwin" {
 		m.Append(menu.WindowMenu())
 	}

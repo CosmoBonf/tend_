@@ -266,8 +266,14 @@ class CI extends Tool {
   async load(quiet) {
     // The CI of the repository picked, as the Git view's: a folder of
     // projects has one CI a repository.
+    //
+    // Only the last load is drawn: a space left behind answers late —
+    // a repository on GitHub is slower than one that is not — and was
+    // drawn over the space switched to.
+    const gen = this.gen = (this.gen || 0) + 1
     const folder = this.d.currentDir()
     const found = await reposOf(folder).catch(() => null)
+    if (gen !== this.gen) return
     const repos = found?.repos || []
     const picked = chosen(folder, repos)
     const dir = picked?.top || folder
@@ -279,7 +285,7 @@ class CI extends Tool {
       el('button', { class: 'plain', onclick: () => this.load() }, t('Refresh'))))
     if (!dir) { this.list.replaceChildren(empty(t('No folder for this space'))); return }
     const v = await this.guard(() => request('ci', { params: { op: 'runs', dir } }), quiet ? '' : t('asking GitHub…'))
-    if (!v) return
+    if (!v || gen !== this.gen) return
     this.view = v
     this.running = v.runs.some(r => r.status !== 'completed')
     this.head.querySelector('.muted').textContent = `${v.slug} · ${v.branch}`
@@ -355,9 +361,12 @@ class GitTool extends Tool {
   // one chosen at the top.
   ask(params) { return request('git', { params: { dir: this.top, ...params } }) }
   async load() {
+    // Only the last load is drawn, as the CI's: a slow answer for the
+    // space left behind does not land on the one switched to.
+    const gen = this.gen = (this.gen || 0) + 1
     const dir = this.d.currentDir()
     const found = await this.guard(() => reposOf(dir))
-    if (!found) return
+    if (!found || gen !== this.gen) return
     this.repos = found.repos
     const r = chosen(dir, this.repos)
     if (!r) {
@@ -368,6 +377,7 @@ class GitTool extends Tool {
     }
     this.top = r.top
     const v = await this.guard(() => this.ask({ op: 'status' }))
+    if (gen !== this.gen) return
     this.v = v
     // The repositories of the folder, each with its branch: which one the
     // rest of the view is about.

@@ -24,7 +24,7 @@ self.MonacoEnvironment = {
   },
 }
 
-monaco.editor.defineTheme('tend-dark', {
+const darkTheme = {
   base: 'vs-dark', inherit: true,
   rules: [
     { token: 'comment', foreground: '7f8c8d', fontStyle: 'italic' },
@@ -55,7 +55,29 @@ monaco.editor.defineTheme('tend-dark', {
     'scrollbarSlider.hoverBackground': '#5d646b90',
     'minimap.background': '#1b1e20',
   },
-})
+}
+monaco.editor.defineTheme('tend-dark', darkTheme)
+
+// setEditorColors puts tend's theme (theme.js) into the editor: its
+// background, text, cursor and selection, over Monaco's light or dark base
+// as the theme is; the syntax colours stay Monaco's, which are made for it.
+export function setEditorColors(p, light) {
+  if (!p.text) { monaco.editor.defineTheme('tend-dark', darkTheme); monaco.editor.setTheme('tend-dark'); return }
+  const bg = p.surface_dim || p.active_row_bg || p.panel_bg
+  const colors = {
+    'editor.background': bg, 'editorGutter.background': bg, 'minimap.background': bg,
+    'editor.foreground': p.text,
+    'editorLineNumber.foreground': p.overlay0 || p.overlay1, 'editorLineNumber.activeForeground': p.subtext0 || p.text,
+    'editor.lineHighlightBackground': p.active_row_bg || bg, 'editor.lineHighlightBorder': '#00000000',
+    'editor.selectionBackground': p.selection_bg || p.surface1, 'editor.inactiveSelectionBackground': p.surface0 || p.surface1,
+    'editorCursor.foreground': p.accent, 'editorIndentGuide.background1': p.surface0,
+    'editorWidget.background': p.panel_bg, 'editorSuggestWidget.background': p.panel_bg,
+    'editorSuggestWidget.selectedBackground': p.selection_bg, 'editorHoverWidget.background': p.panel_bg,
+  }
+  for (const k of Object.keys(colors)) if (!colors[k]) delete colors[k]
+  monaco.editor.defineTheme('tend-dark', { base: light ? 'vs' : 'vs-dark', inherit: true, rules: light ? [] : darkTheme.rules, colors })
+  monaco.editor.setTheme('tend-dark')
+}
 
 // languageFor finds Monaco's language for a file by its name or extension.
 function languageFor(path) {
