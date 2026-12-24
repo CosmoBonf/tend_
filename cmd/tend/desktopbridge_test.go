@@ -624,6 +624,14 @@ func TestTheWindowKeepsTheSSHConnectionsAsTheTerminalDoes(t *testing.T) {
 // branches through the files panel's own code. If it regresses, the window
 // says something about a repository the panel does not.
 func TestTheWindowsGitViewDoesWhatTheFilesPanelDoes(t *testing.T) {
+	// The window commits through the bridge, which git signs with whoever
+	// the machine says; a CI machine says nobody, and git refuses.
+	for _, k := range []string{"GIT_AUTHOR_NAME", "GIT_COMMITTER_NAME"} {
+		t.Setenv(k, "t")
+	}
+	for _, k := range []string{"GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL"} {
+		t.Setenv(k, "t@t")
+	}
 	repo := t.TempDir()
 	git := func(args ...string) {
 		t.Helper()
